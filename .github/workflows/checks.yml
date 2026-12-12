@@ -61,3 +61,44 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    env:
+      RELAY_DB_HOST: 127.0.0.1
+      RELAY_DB_PORT: "55433"
+      RELAY_DB_NAME: relay_test
+      RELAY_DB_USER: relay_test
+      RELAY_DB_PASSWORD: relay_test_password
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install Poetry
+        run: pipx install --python python poetry==2.4.1
+
+      - name: Install dependencies
+        run: |
+          poetry env use python
+          poetry install --no-interaction
+
+      - name: Start test database
+        run: docker compose -f compose.test.yaml up -d --wait --wait-timeout 120
+
+      - name: Apply migrations
+        run: poetry run alembic upgrade head
+
+      - name: Run integration tests
+        run: poetry run python -m pytest tests/integration -v
+
+      - name: Stop test database
+        if: always()
+        run: docker compose -f compose.test.yaml down
