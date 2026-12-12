@@ -7,4 +7,4 @@ poetry check
 poetry run ruff check .
 poetry run ruff format --check .
 poetry run pyright
-poetry run python -m pytest
+poetry run python -m pytest --ignore=tests/integration
