@@ -2,6 +2,7 @@ import asyncio
 from json import loads
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from httpx2 import URL, AsyncClient, MockTransport, Request, Response
 from sqlalchemy import Engine, text
@@ -57,7 +58,22 @@ def test_worker_delivers_webhook(client: TestClient, database: Engine) -> None:
     assert delivery.next_attempt_at is None
 
 
-def test_worker_retries_failed_webhook(client: TestClient, database: Engine) -> None:
+@pytest.mark.parametrize(
+    ("status_code", "expected_status"),
+    [
+        (400, "failed"),
+        (401, "failed"),
+        (408, "pending"),
+        (429, "pending"),
+        (503, "pending"),
+    ],
+)
+def test_worker_retries_failed_webhook(
+    client: TestClient,
+    database: Engine,
+    status_code: int,
+    expected_status: str,
+) -> None:
     event_id = str(uuid4())
     event = {
         "event_id": event_id,
@@ -69,7 +85,7 @@ def test_worker_retries_failed_webhook(client: TestClient, database: Engine) -> 
     assert client.post("/v1/collect", json=event).status_code == 204
 
     def handler(request: Request) -> Response:
-        return Response(503)
+        return Response(status_code)
 
     async def run() -> int | None:
         engine = create_database_engine()
@@ -94,9 +110,9 @@ def test_worker_retries_failed_webhook(client: TestClient, database: Engine) -> 
             {"event_id": event_id},
         ).one()
 
-    assert delivery.status == "pending"
+    assert delivery.status == expected_status
     assert delivery.attempt_count == 1
-    assert delivery.next_attempt_at is not None
+    assert (delivery.next_attempt_at is not None) == (expected_status == "pending")
 
 
 def test_worker_delivers_after_retry(client: TestClient, database: Engine) -> None:
