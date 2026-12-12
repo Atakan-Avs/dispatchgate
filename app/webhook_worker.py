@@ -2,7 +2,7 @@ import asyncio
 from argparse import ArgumentParser
 from sys import stderr
 
-from httpx2 import URL, AsyncClient, HTTPError, InvalidURL
+from httpx2 import URL, AsyncClient, HTTPError, HTTPStatusError, InvalidURL
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.async_queries import (
@@ -61,9 +61,15 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
         ):
             response.raise_for_status()
     except (HTTPError, TimeoutError) as error:
+        retryable = True
+
+        if isinstance(error, HTTPStatusError):
+            status_code = error.response.status_code
+            retryable = status_code in {408, 429} or 500 <= status_code < 600
+
         retry_seconds = (
             INITIAL_RETRY_SECONDS * 2 ** (attempt_count - 1)
-            if attempt_count < MAX_ATTEMPTS
+            if retryable and attempt_count < MAX_ATTEMPTS
             else None
         )
         async with engine.begin() as connection:
