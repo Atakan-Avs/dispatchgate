@@ -59,20 +59,27 @@ def test_worker_delivers_webhook(client: TestClient, database: Engine) -> None:
 
 
 @pytest.mark.parametrize(
-    ("status_code", "expected_status"),
+    ("status_code", "retry_after", "expected_status", "expected_delay"),
     [
-        (400, "failed"),
-        (401, "failed"),
-        (408, "pending"),
-        (429, "pending"),
-        (503, "pending"),
+        (400, None, "failed", None),
+        (401, None, "failed", None),
+        (408, None, "pending", 10),
+        (429, None, "pending", 10),
+        (503, None, "pending", 10),
+        (429, "60", "pending", 60),
+        (503, "120", "pending", 120),
+        (429, "2", "pending", 10),
+        (429, "invalid", "pending", 10),
+        (400, "60", "failed", None),
     ],
 )
 def test_worker_retries_failed_webhook(
     client: TestClient,
     database: Engine,
     status_code: int,
+    retry_after: str | None,
     expected_status: str,
+    expected_delay: int | None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def maximum_jitter(_minimum: int, maximum: int) -> int:
@@ -91,7 +98,8 @@ def test_worker_retries_failed_webhook(
     assert client.post("/v1/collect", json=event).status_code == 204
 
     def handler(request: Request) -> Response:
-        return Response(status_code)
+        headers = {"Retry-After": retry_after} if retry_after is not None else {}
+        return Response(status_code, headers=headers)
 
     async def run() -> int | None:
         engine = create_database_engine()
@@ -125,8 +133,8 @@ def test_worker_retries_failed_webhook(
     assert delivery.attempt_count == 1
     assert (delivery.next_attempt_at is not None) == (expected_status == "pending")
 
-    if expected_status == "pending":
-        assert 5 < delivery.retry_delay <= 10
+    if expected_delay is not None:
+        assert expected_delay - 5 < delivery.retry_delay <= expected_delay
     else:
         assert delivery.retry_delay is None
 

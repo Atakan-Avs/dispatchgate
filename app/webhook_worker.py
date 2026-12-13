@@ -1,5 +1,8 @@
 import asyncio
 from argparse import ArgumentParser
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from math import ceil
 from random import randint
 from sys import stderr
 
@@ -23,6 +26,32 @@ from app.schemas import EventCreate
 
 MAX_ATTEMPTS = 3
 INITIAL_RETRY_SECONDS = 5
+MAX_RETRY_AFTER_SECONDS = 2_147_483_647
+
+
+def parse_retry_after(value: str | None) -> int | None:
+    if value is None:
+        return None
+
+    value = value.strip()
+
+    try:
+        if value.isascii() and value.isdecimal():
+            seconds = int(value)
+        else:
+            retry_at = parsedate_to_datetime(value)
+
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=UTC)
+
+            seconds = ceil((retry_at - datetime.now(UTC)).total_seconds())
+    except ValueError, OverflowError:
+        return None
+
+    if not 0 <= seconds <= MAX_RETRY_AFTER_SECONDS:
+        return None
+
+    return seconds
 
 
 async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int | None:
@@ -76,6 +105,14 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
 
         if retry_seconds is not None:
             retry_seconds += randint(0, retry_seconds)
+
+            if isinstance(error, HTTPStatusError):
+                retry_after = parse_retry_after(
+                    error.response.headers.get("Retry-After")
+                )
+
+                if retry_after is not None:
+                    retry_seconds = max(retry_seconds, retry_after)
 
         async with engine.begin() as connection:
             result = await record_webhook_failure(
