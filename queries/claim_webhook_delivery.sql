@@ -26,6 +26,18 @@ set
     next_attempt_at = case
         when candidate.exhausted then null
         else current_timestamp + interval '30 seconds'
+    end,
+    failed_at = case
+        when candidate.exhausted then current_timestamp
+        else null
+    end,
+    last_error = case
+        when candidate.exhausted then 'AttemptsExhausted'
+        else delivery.last_error
+    end,
+    last_http_status = case
+        when candidate.exhausted then null
+        else delivery.last_http_status
     end
 from candidate
 join events as event using (event_id)

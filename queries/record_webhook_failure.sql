@@ -5,7 +5,10 @@ set
         else 'pending'
     end,
     next_attempt_at = current_timestamp
-        + cast(:retry_seconds as integer) * interval '1 second'
+        + cast(:retry_seconds as integer) * interval '1 second',
+    last_error = :last_error,
+    last_http_status = :last_http_status,
+    failed_at = case when cast(:retry_seconds as integer) is null then current_timestamp end
 where event_id = :event_id
     and destination = 'webhook'
     and status = 'pending'
