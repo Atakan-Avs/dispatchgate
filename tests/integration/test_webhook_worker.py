@@ -121,6 +121,9 @@ def test_worker_retries_failed_webhook(
                     status,
                     attempt_count,
                     next_attempt_at,
+                    last_error,
+                    last_http_status,
+                    failed_at,
                     EXTRACT(EPOCH FROM next_attempt_at - CURRENT_TIMESTAMP)
                         AS retry_delay
                 FROM event_deliveries
@@ -132,6 +135,9 @@ def test_worker_retries_failed_webhook(
     assert delivery.status == expected_status
     assert delivery.attempt_count == 1
     assert (delivery.next_attempt_at is not None) == (expected_status == "pending")
+    assert delivery.last_error == "HTTPStatusError"
+    assert delivery.last_http_status == status_code
+    assert (delivery.failed_at is not None) == (expected_status == "failed")
 
     if expected_delay is not None:
         assert expected_delay - 5 < delivery.retry_delay <= expected_delay
@@ -190,7 +196,8 @@ def test_worker_delivers_after_retry(client: TestClient, database: Engine) -> No
     with database.connect() as connection:
         delivery = connection.execute(
             text("""
-                SELECT status, attempt_count, next_attempt_at
+                SELECT status, attempt_count, next_attempt_at,
+                    last_error, last_http_status, failed_at
                 FROM event_deliveries
                 WHERE event_id = :event_id
             """),
@@ -200,6 +207,9 @@ def test_worker_delivers_after_retry(client: TestClient, database: Engine) -> No
     assert delivery.status == "delivered"
     assert delivery.attempt_count == 2
     assert delivery.next_attempt_at is None
+    assert delivery.last_error is None
+    assert delivery.last_http_status is None
+    assert delivery.failed_at is None
 
 
 def test_worker_stops_after_max_attempts(client: TestClient, database: Engine) -> None:
@@ -251,7 +261,8 @@ def test_worker_stops_after_max_attempts(client: TestClient, database: Engine) -
     with database.connect() as connection:
         delivery = connection.execute(
             text("""
-                SELECT status, attempt_count, next_attempt_at
+                SELECT status, attempt_count, next_attempt_at,
+                    last_error, last_http_status, failed_at
                 FROM event_deliveries
                 WHERE event_id = :event_id
             """),
@@ -261,6 +272,20 @@ def test_worker_stops_after_max_attempts(client: TestClient, database: Engine) -
     assert delivery.status == "failed"
     assert delivery.attempt_count == 3
     assert delivery.next_attempt_at is None
+    assert delivery.last_error == "HTTPStatusError"
+    assert delivery.last_http_status == 503
+    assert delivery.failed_at is not None
+
+    response = client.get("/v1/events", params={"delivery_status": "failed"})
+
+    assert response.status_code == 200
+
+    saved_event = next(item for item in response.json() if item["event_id"] == event_id)
+
+    assert saved_event["delivery_status"] == "failed"
+    assert saved_event["last_error"] == "HTTPStatusError"
+    assert saved_event["last_http_status"] == 503
+    assert saved_event["failed_at"] is not None
 
 
 def test_workers_do_not_claim_same_delivery(client: TestClient) -> None:
@@ -354,3 +379,62 @@ def test_worker_recovers_expired_claim(client: TestClient, database: Engine) -> 
             await engine.dispose()
 
     asyncio.run(run())
+
+
+def test_worker_fails_expired_final_claim(client: TestClient, database: Engine) -> None:
+    event_id = str(uuid4())
+    event: dict[str, object] = {
+        "event_id": event_id,
+        "event_type": "purchase",
+        "occurred_at": "2026-12-12T12:00:00Z",
+        "payload": {},
+    }
+
+    assert client.post("/v1/collect", json=event).status_code == 204
+
+    with database.begin() as connection:
+        connection.execute(
+            text("""
+                UPDATE event_deliveries
+                SET attempt_count = 3,
+                    next_attempt_at = CURRENT_TIMESTAMP,
+                    last_error = 'HTTPStatusError',
+                    last_http_status = 503
+                WHERE event_id = :event_id
+            """),
+            {"event_id": event_id},
+        )
+
+    def handler(request: Request) -> Response:
+        raise AssertionError("Exhausted delivery must not be sent again")
+
+    async def run() -> int | None:
+        engine = create_database_engine()
+
+        try:
+            async with AsyncClient(transport=MockTransport(handler)) as http_client:
+                return await deliver_one(
+                    engine, http_client, URL("https://example.test/webhook")
+                )
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(run()) == 1
+
+    with database.connect() as connection:
+        delivery = connection.execute(
+            text("""
+                SELECT status, attempt_count, next_attempt_at,
+                    last_error, last_http_status, failed_at
+                FROM event_deliveries
+                WHERE event_id = :event_id
+            """),
+            {"event_id": event_id},
+        ).one()
+
+    assert delivery.status == "failed"
+    assert delivery.attempt_count == 3
+    assert delivery.next_attempt_at is None
+    assert delivery.last_error == "AttemptsExhausted"
+    assert delivery.last_http_status is None
+    assert delivery.failed_at is not None

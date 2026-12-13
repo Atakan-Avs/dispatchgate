@@ -5,7 +5,10 @@ select
     event.received_at,
     delivery.status as delivery_status,
     delivery.attempt_count,
-    delivery.next_attempt_at
+    delivery.next_attempt_at,
+    delivery.last_error,
+    delivery.last_http_status,
+    delivery.failed_at
 from events as event
 left join event_deliveries as delivery
     on delivery.event_id = event.event_id

@@ -32,6 +32,9 @@ def test_collect_persists_event(client: TestClient) -> None:
     assert saved_event["delivery_status"] == "pending"
     assert saved_event["attempt_count"] == 0
     assert saved_event["next_attempt_at"] is not None
+    assert saved_event["last_error"] is None
+    assert saved_event["last_http_status"] is None
+    assert saved_event["failed_at"] is None
 
 
 def test_collect_does_not_duplicate_event(client: TestClient, database: Engine) -> None:

@@ -52,3 +52,6 @@ class EventSummary(BaseModel):
     delivery_status: Literal["pending", "delivered", "failed"] | None
     attempt_count: int | None
     next_attempt_at: AwareDatetime | None
+    last_error: str | None
+    last_http_status: int | None
+    failed_at: AwareDatetime | None

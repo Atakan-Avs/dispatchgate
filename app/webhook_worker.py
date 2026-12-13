@@ -120,6 +120,12 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
                 event_id=event.event_id,
                 attempt_count=attempt_count,
                 retry_seconds=retry_seconds,
+                last_error=type(error).__name__,
+                last_http_status=(
+                    error.response.status_code
+                    if isinstance(error, HTTPStatusError)
+                    else None
+                ),
             )
             failure = next(result.all(), None)
         status = failure.status if failure is not None else "claim changed"

@@ -72,6 +72,18 @@ set
     next_attempt_at = case
         when candidate.exhausted then null
         else current_timestamp + interval '30 seconds'
+    end,
+    failed_at = case
+        when candidate.exhausted then current_timestamp
+        else null
+    end,
+    last_error = case
+        when candidate.exhausted then 'AttemptsExhausted'
+        else delivery.last_error
+    end,
+    last_http_status = case
+        when candidate.exhausted then null
+        else delivery.last_http_status
     end
 from candidate
 join events as event using (event_id)
@@ -142,6 +154,9 @@ class ListRecentEventsOutput:
     delivery_status: str | None
     attempt_count: int | None
     next_attempt_at: datetime | None
+    last_error: str | None
+    last_http_status: int | None
+    failed_at: datetime | None
 
 
 async def list_recent_events(
@@ -155,7 +170,10 @@ async def list_recent_events(
     event.received_at,
     delivery.status as delivery_status,
     delivery.attempt_count,
-    delivery.next_attempt_at
+    delivery.next_attempt_at,
+    delivery.last_error,
+    delivery.last_http_status,
+    delivery.failed_at
 from events as event
 left join event_deliveries as delivery
     on delivery.event_id = event.event_id
@@ -184,7 +202,10 @@ async def mark_webhook_delivered(
         text("""update event_deliveries
 set
     status = 'delivered',
-    next_attempt_at = null
+    next_attempt_at = null,
+    last_error = null,
+    last_http_status = null,
+    failed_at = null
 where event_id = :event_id
     and destination = 'webhook'
     and status = 'pending'
@@ -205,6 +226,8 @@ async def record_webhook_failure(
     conn: AsyncConnection,
     *,
     retry_seconds: int | None,
+    last_error: str | None,
+    last_http_status: int | None,
     event_id: Any | None,
     attempt_count: int | None,
 ) -> DbOutput[RecordWebhookFailureOutput]:
@@ -216,7 +239,10 @@ set
         else 'pending'
     end,
     next_attempt_at = current_timestamp
-        + cast(:retry_seconds as integer) * interval '1 second'
+        + cast(:retry_seconds as integer) * interval '1 second',
+    last_error = :last_error,
+    last_http_status = :last_http_status,
+    failed_at = case when cast(:retry_seconds as integer) is null then current_timestamp end
 where event_id = :event_id
     and destination = 'webhook'
     and status = 'pending'
@@ -225,6 +251,8 @@ returning status;
 """),
         {
             "retry_seconds": retry_seconds,
+            "last_error": last_error,
+            "last_http_status": last_http_status,
             "event_id": event_id,
             "attempt_count": attempt_count,
         },
