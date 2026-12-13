@@ -73,7 +73,13 @@ def test_worker_retries_failed_webhook(
     database: Engine,
     status_code: int,
     expected_status: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    def maximum_jitter(_minimum: int, maximum: int) -> int:
+        return maximum
+
+    monkeypatch.setattr("app.webhook_worker.randint", maximum_jitter)
+
     event_id = str(uuid4())
     event = {
         "event_id": event_id,
@@ -103,7 +109,12 @@ def test_worker_retries_failed_webhook(
     with database.connect() as connection:
         delivery = connection.execute(
             text("""
-                SELECT status, attempt_count, next_attempt_at
+                SELECT
+                    status,
+                    attempt_count,
+                    next_attempt_at,
+                    EXTRACT(EPOCH FROM next_attempt_at - CURRENT_TIMESTAMP)
+                        AS retry_delay
                 FROM event_deliveries
                 WHERE event_id = :event_id
             """),
@@ -113,6 +124,11 @@ def test_worker_retries_failed_webhook(
     assert delivery.status == expected_status
     assert delivery.attempt_count == 1
     assert (delivery.next_attempt_at is not None) == (expected_status == "pending")
+
+    if expected_status == "pending":
+        assert 5 < delivery.retry_delay <= 10
+    else:
+        assert delivery.retry_delay is None
 
 
 def test_worker_delivers_after_retry(client: TestClient, database: Engine) -> None:
