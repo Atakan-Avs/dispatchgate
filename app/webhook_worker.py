@@ -1,5 +1,6 @@
 import asyncio
 from argparse import ArgumentParser
+from random import randint
 from sys import stderr
 
 from httpx2 import URL, AsyncClient, HTTPError, HTTPStatusError, InvalidURL
@@ -72,6 +73,10 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
             if retryable and attempt_count < MAX_ATTEMPTS
             else None
         )
+
+        if retry_seconds is not None:
+            retry_seconds += randint(0, retry_seconds)
+
         async with engine.begin() as connection:
             result = await record_webhook_failure(
                 connection,
