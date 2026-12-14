@@ -67,11 +67,11 @@ jobs:
     timeout-minutes: 10
 
     env:
-      RELAY_DB_HOST: 127.0.0.1
-      RELAY_DB_PORT: "55433"
-      RELAY_DB_NAME: relay_test
-      RELAY_DB_USER: relay_test
-      RELAY_DB_PASSWORD: relay_test_password
+      DISPATCHGATE_DB_HOST: 127.0.0.1
+      DISPATCHGATE_DB_PORT: "55433"
+      DISPATCHGATE_DB_NAME: dispatchgate_test
+      DISPATCHGATE_DB_USER: dispatchgate_test
+      DISPATCHGATE_DB_PASSWORD: dispatchgate_test_password
 
     steps:
       - name: Check out repository

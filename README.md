@@ -1,4 +1,4 @@
-# Relay
+# DispatchGate
 
 A server-side event collector and delivery gateway.
 
@@ -39,11 +39,11 @@ On first setup, copy `.env.example` to `.env`.
 
 Start PostgreSQL with:
 
-`docker compose -p relay -f compose.yaml --env-file .env up -d --wait --wait-timeout 120 postgres`
+`docker compose -p dispatchgate -f compose.yaml --env-file .env up -d --wait --wait-timeout 120 postgres`
 
 Check its status with:
 
-`docker compose -p relay -f compose.yaml --env-file .env ps`
+`docker compose -p dispatchgate -f compose.yaml --env-file .env ps`
 
 The local database is available at `127.0.0.1:55432`.
-Its data is stored in the `relay_postgres_data` Docker volume.
+Its data is stored in the `dispatchgate_postgres_data` Docker volume.

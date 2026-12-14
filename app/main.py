@@ -6,7 +6,7 @@ from app.err import validation_error
 from app.routers import events, health
 
 app = FastAPI(
-    title="Relay",
+    title="DispatchGate",
     lifespan=lifespan,
     exception_handlers={RequestValidationError: validation_error},
 )

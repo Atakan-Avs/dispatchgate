@@ -67,7 +67,7 @@ export default function App() {
 
   return (
     <main>
-      <h1>Relay · Son event’ler</h1>
+      <h1>DispatchGate · Son event’ler</h1>
 
       <button
         type="button"

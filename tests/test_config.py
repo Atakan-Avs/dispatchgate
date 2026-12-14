@@ -6,16 +6,16 @@ from sqlalchemy.engine import make_url
 from app.config import Settings
 
 
-def test_settings_load_relay_env_and_preserve_password(
+def test_settings_load_dispatchgate_env_and_preserve_password(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
     values = {
-        "RELAY_DB_HOST": "127.0.0.1",
-        "RELAY_DB_PORT": "55432",
-        "RELAY_DB_NAME": "relay_test",
-        "RELAY_DB_USER": "relay_test",
-        "RELAY_DB_PASSWORD": "p@ss:/%word",
+        "DISPATCHGATE_DB_HOST": "127.0.0.1",
+        "DISPATCHGATE_DB_PORT": "55432",
+        "DISPATCHGATE_DB_NAME": "dispatchgate_test",
+        "DISPATCHGATE_DB_USER": "dispatchgate_test",
+        "DISPATCHGATE_DB_PASSWORD": "p@ss:/%word",
     }
 
     for name in values:
@@ -35,6 +35,6 @@ def test_settings_load_relay_env_and_preserve_password(
     assert url.drivername == "postgresql+psycopg"
     assert url.host == "127.0.0.1"
     assert url.port == 55432
-    assert url.database == "relay_test"
-    assert url.username == "relay_test"
+    assert url.database == "dispatchgate_test"
+    assert url.username == "dispatchgate_test"
     assert url.password == "p@ss:/%word"
