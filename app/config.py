@@ -5,7 +5,7 @@ from sqlalchemy.engine import URL
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="RELAY_",
+        env_prefix="DISPATCHGATE_",
         env_file=".env",
         env_file_encoding="utf-8",
         hide_input_in_errors=True,

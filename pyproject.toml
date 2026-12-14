@@ -1,5 +1,5 @@
 [project]
-name = "relay"
+name = "dispatchgate"
 version = "0.1.0"
 description = "A server-side event collector and delivery gateway."
 readme = "README.md"

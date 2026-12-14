@@ -170,7 +170,7 @@ async def run_worker(url: URL, *, watch: bool) -> int:
 
 
 def main() -> None:
-    parser = ArgumentParser(description="Send queued Relay webhook deliveries.")
+    parser = ArgumentParser(description="Send queued DispatchGate webhook deliveries.")
     parser.add_argument("webhook_url")
     parser.add_argument(
         "--watch", action="store_true", help="Keep polling for deliveries."
