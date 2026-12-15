@@ -367,12 +367,18 @@ def test_worker_recovers_expired_claim(client: TestClient, database: Engine) -> 
 
             async with engine.begin() as connection:
                 result = await mark_webhook_delivered(
-                    connection, event_id=event_id, attempt_count=1
+                    connection,
+                    event_id=event_id,
+                    attempt_count=1,
+                    replay_generation=0,
                 )
                 assert next(result.all(), None) is None
 
                 result = await mark_webhook_delivered(
-                    connection, event_id=event_id, attempt_count=2
+                    connection,
+                    event_id=event_id,
+                    attempt_count=2,
+                    replay_generation=0,
                 )
                 assert next(result.all(), None) is not None
         finally:

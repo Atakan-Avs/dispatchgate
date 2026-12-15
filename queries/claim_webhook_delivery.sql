@@ -47,6 +47,7 @@ returning
     delivery.status,
     delivery.event_id,
     delivery.attempt_count,
+    delivery.replay_generation,
     event.event_type,
     event.occurred_at,
     event.payload;

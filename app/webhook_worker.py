@@ -18,6 +18,7 @@ from app.database import create_database_engine
 from app.err import (
     INVALID_WEBHOOK_URL,
     MISSING_DELIVERY_ATTEMPT_COUNT,
+    MISSING_DELIVERY_REPLAY_GENERATION,
     WEBHOOK_ATTEMPT_FAILED,
     WEBHOOK_ATTEMPTS_EXHAUSTED,
     WEBHOOK_DELIVERY_CLAIMED_AGAIN,
@@ -70,6 +71,10 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
     if attempt_count is None:
         raise RuntimeError(MISSING_DELIVERY_ATTEMPT_COUNT)
 
+    replay_generation = delivery.replay_generation
+    if replay_generation is None:
+        raise RuntimeError(MISSING_DELIVERY_REPLAY_GENERATION)
+
     event = EventCreate.model_validate(
         {
             "event_id": delivery.event_id,
@@ -119,6 +124,7 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
                 connection,
                 event_id=event.event_id,
                 attempt_count=attempt_count,
+                replay_generation=replay_generation,
                 retry_seconds=retry_seconds,
                 last_error=type(error).__name__,
                 last_http_status=(
@@ -140,7 +146,10 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
 
     async with engine.begin() as connection:
         result = await mark_webhook_delivered(
-            connection, event_id=event.event_id, attempt_count=attempt_count
+            connection,
+            event_id=event.event_id,
+            attempt_count=attempt_count,
+            replay_generation=replay_generation,
         )
         updated = next(result.all(), None) is not None
 

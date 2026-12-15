@@ -35,6 +35,7 @@ class ClaimWebhookDeliveryOutput:
     status: str | None
     event_id: Any | None
     attempt_count: int | None
+    replay_generation: int | None
     event_type: str | None
     occurred_at: datetime | None
     payload: Json | None
@@ -93,6 +94,7 @@ returning
     delivery.status,
     delivery.event_id,
     delivery.attempt_count,
+    delivery.replay_generation,
     event.event_type,
     event.occurred_at,
     event.payload;
@@ -100,6 +102,26 @@ returning
         {"max_attempts": max_attempts},
     )
     return DbOutput(ClaimWebhookDeliveryOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
+class GetWebhookDeliveryForReplayOutput:
+    status: str | None
+
+
+async def get_webhook_delivery_for_replay(
+    conn: AsyncConnection, *, event_id: Any | None
+) -> DbOutput[GetWebhookDeliveryForReplayOutput]:
+    result = await conn.execute(
+        text("""select status
+from event_deliveries
+where event_id = :event_id
+    and destination = 'webhook'
+for update;
+"""),
+        {"event_id": event_id},
+    )
+    return DbOutput(GetWebhookDeliveryForReplayOutput(*row) for row in result)  # type: ignore
 
 
 async def insert_event(
@@ -196,7 +218,11 @@ class MarkWebhookDeliveredOutput:
 
 
 async def mark_webhook_delivered(
-    conn: AsyncConnection, *, event_id: Any | None, attempt_count: int | None
+    conn: AsyncConnection,
+    *,
+    event_id: Any | None,
+    attempt_count: int | None,
+    replay_generation: int | None,
 ) -> DbOutput[MarkWebhookDeliveredOutput]:
     result = await conn.execute(
         text("""update event_deliveries
@@ -210,9 +236,14 @@ where event_id = :event_id
     and destination = 'webhook'
     and status = 'pending'
     and attempt_count = :attempt_count
+    and replay_generation = :replay_generation
 returning event_id;
 """),
-        {"event_id": event_id, "attempt_count": attempt_count},
+        {
+            "event_id": event_id,
+            "attempt_count": attempt_count,
+            "replay_generation": replay_generation,
+        },
     )
     return DbOutput(MarkWebhookDeliveredOutput(*row) for row in result)  # type: ignore
 
@@ -230,6 +261,7 @@ async def record_webhook_failure(
     last_http_status: int | None,
     event_id: Any | None,
     attempt_count: int | None,
+    replay_generation: int | None,
 ) -> DbOutput[RecordWebhookFailureOutput]:
     result = await conn.execute(
         text("""update event_deliveries
@@ -247,6 +279,7 @@ where event_id = :event_id
     and destination = 'webhook'
     and status = 'pending'
     and attempt_count = :attempt_count
+    and replay_generation = :replay_generation
 returning status;
 """),
         {
@@ -255,6 +288,35 @@ returning status;
             "last_http_status": last_http_status,
             "event_id": event_id,
             "attempt_count": attempt_count,
+            "replay_generation": replay_generation,
         },
     )
     return DbOutput(RecordWebhookFailureOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
+class ReplayWebhookDeliveryOutput:
+    event_id: Any | None
+
+
+async def replay_webhook_delivery(
+    conn: AsyncConnection, *, event_id: Any | None
+) -> DbOutput[ReplayWebhookDeliveryOutput]:
+    result = await conn.execute(
+        text("""update event_deliveries
+set
+    status = 'pending',
+    attempt_count = 0,
+    next_attempt_at = current_timestamp,
+    last_error = null,
+    last_http_status = null,
+    failed_at = null,
+    replay_generation = replay_generation + 1
+where event_id = :event_id
+    and destination = 'webhook'
+    and status = 'failed'
+returning event_id;
+"""),
+        {"event_id": event_id},
+    )
+    return DbOutput(ReplayWebhookDeliveryOutput(*row) for row in result)  # type: ignore

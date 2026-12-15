@@ -1,10 +1,20 @@
 from json import dumps
 from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 
-from app.async_queries import insert_event, list_recent_events
+from app.async_queries import (
+    get_webhook_delivery_for_replay,
+    insert_event,
+    list_recent_events,
+    replay_webhook_delivery,
+)
 from app.database import get_database_engine
+from app.err import (
+    WEBHOOK_DELIVERY_NOT_FAILED,
+    WEBHOOK_DELIVERY_NOT_FOUND,
+)
 from app.schemas import EventCreate, EventSummary
 
 router = APIRouter(prefix="/v1")
@@ -44,3 +54,48 @@ async def list_events(
             EventSummary.model_validate(row, from_attributes=True)
             for row in result.all()
         ]
+
+
+@router.post(
+    "/events/{event_id}/replay",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses={
+        404: {"description": WEBHOOK_DELIVERY_NOT_FOUND},
+        409: {"description": WEBHOOK_DELIVERY_NOT_FAILED},
+    },
+)
+async def replay_event(event_id: UUID, request: Request) -> Response:
+    engine = get_database_engine(request.app)
+
+    async with engine.begin() as connection:
+        result = await get_webhook_delivery_for_replay(
+            connection,
+            event_id=event_id,
+        )
+        delivery = next(result.all(), None)
+
+        if delivery is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=WEBHOOK_DELIVERY_NOT_FOUND,
+            )
+
+        if delivery.status != "failed":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=WEBHOOK_DELIVERY_NOT_FAILED,
+            )
+
+        result = await replay_webhook_delivery(
+            connection,
+            event_id=event_id,
+        )
+
+        if next(result.all(), None) is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=WEBHOOK_DELIVERY_NOT_FAILED,
+            )
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

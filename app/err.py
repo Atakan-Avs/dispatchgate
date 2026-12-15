@@ -5,9 +5,12 @@ from fastapi.responses import JSONResponse
 NON_FINITE_PAYLOAD = "Payload numbers must be finite"
 INVALID_WEBHOOK_URL = "webhook_url must be an absolute HTTP or HTTPS URL"
 MISSING_DELIVERY_ATTEMPT_COUNT = "Claimed delivery has no attempt count."
+MISSING_DELIVERY_REPLAY_GENERATION = "Claimed delivery has no replay generation."
 WEBHOOK_ATTEMPTS_EXHAUSTED = "Webhook delivery exhausted its attempts."
 WEBHOOK_ATTEMPT_FAILED = "Webhook attempt failed ({error_type}). Status: {status}."
 WEBHOOK_DELIVERY_CLAIMED_AGAIN = "Webhook delivery was claimed again before completion."
+WEBHOOK_DELIVERY_NOT_FOUND = "Webhook delivery not found."
+WEBHOOK_DELIVERY_NOT_FAILED = "Only failed webhook deliveries can be replayed."
 
 
 async def validation_error(
