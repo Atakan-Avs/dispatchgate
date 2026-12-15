@@ -9,4 +9,5 @@ where event_id = :event_id
     and destination = 'webhook'
     and status = 'pending'
     and attempt_count = :attempt_count
+    and replay_generation = :replay_generation
 returning event_id;
