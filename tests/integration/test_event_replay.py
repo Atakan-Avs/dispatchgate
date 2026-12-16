@@ -10,6 +10,7 @@ def create_event(client: TestClient) -> UUID:
 
     response = client.post(
         "/v1/collect",
+        headers={"X-API-Key": "c" * 43},
         json={
             "event_id": str(event_id),
             "event_type": "purchase",
@@ -46,7 +47,9 @@ def test_replay_failed_delivery(client: TestClient, database: Engine) -> None:
             {"event_id": event_id},
         ).one()
 
-    response = client.post(f"/v1/events/{event_id}/replay")
+    response = client.post(
+        f"/v1/events/{event_id}/replay", headers={"X-API-Key": "m" * 43}
+    )
 
     assert response.status_code == 204
     assert response.content == b""
@@ -118,7 +121,9 @@ def test_replay_rejects_non_failed_delivery(
             {"event_id": event_id},
         ).one()
 
-    response = client.post(f"/v1/events/{event_id}/replay")
+    response = client.post(
+        f"/v1/events/{event_id}/replay", headers={"X-API-Key": "m" * 43}
+    )
 
     assert response.status_code == 409
 
@@ -136,7 +141,9 @@ def test_replay_rejects_non_failed_delivery(
 
 
 def test_replay_missing_event(client: TestClient) -> None:
-    response = client.post(f"/v1/events/{uuid4()}/replay")
+    response = client.post(
+        f"/v1/events/{uuid4()}/replay", headers={"X-API-Key": "m" * 43}
+    )
 
     assert response.status_code == 404
 
@@ -154,12 +161,16 @@ def test_replay_missing_delivery(client: TestClient, database: Engine) -> None:
             {"event_id": event_id},
         )
 
-    response = client.post(f"/v1/events/{event_id}/replay")
+    response = client.post(
+        f"/v1/events/{event_id}/replay", headers={"X-API-Key": "m" * 43}
+    )
 
     assert response.status_code == 404
 
 
 def test_replay_invalid_event_id(client: TestClient) -> None:
-    response = client.post("/v1/events/invalid-uuid/replay")
+    response = client.post(
+        "/v1/events/invalid-uuid/replay", headers={"X-API-Key": "m" * 43}
+    )
 
     assert response.status_code == 422

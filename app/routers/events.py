@@ -2,7 +2,7 @@ from json import dumps
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
 from app.async_queries import (
     get_webhook_delivery_for_replay,
@@ -10,8 +10,11 @@ from app.async_queries import (
     list_recent_events,
     replay_webhook_delivery,
 )
+from app.auth import require_collection_key, require_management_key
 from app.database import get_database_engine
 from app.err import (
+    INSUFFICIENT_API_KEY_PERMISSIONS,
+    INVALID_API_KEY,
     WEBHOOK_DELIVERY_NOT_FAILED,
     WEBHOOK_DELIVERY_NOT_FOUND,
 )
@@ -21,7 +24,14 @@ router = APIRouter(prefix="/v1")
 
 
 @router.post(
-    "/collect", status_code=status.HTTP_204_NO_CONTENT, response_class=Response
+    "/collect",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    dependencies=[Depends(require_collection_key)],
+    responses={
+        401: {"description": INVALID_API_KEY},
+        403: {"description": INSUFFICIENT_API_KEY_PERMISSIONS},
+    },
 )
 async def collect(event: EventCreate, request: Request) -> Response:
     engine = get_database_engine(request.app)
@@ -37,7 +47,14 @@ async def collect(event: EventCreate, request: Request) -> Response:
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/events")
+@router.get(
+    "/events",
+    dependencies=[Depends(require_management_key)],
+    responses={
+        401: {"description": INVALID_API_KEY},
+        403: {"description": INSUFFICIENT_API_KEY_PERMISSIONS},
+    },
+)
 async def list_events(
     request: Request,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
@@ -60,7 +77,10 @@ async def list_events(
     "/events/{event_id}/replay",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    dependencies=[Depends(require_management_key)],
     responses={
+        401: {"description": INVALID_API_KEY},
+        403: {"description": INSUFFICIENT_API_KEY_PERMISSIONS},
         404: {"description": WEBHOOK_DELIVERY_NOT_FOUND},
         409: {"description": WEBHOOK_DELIVERY_NOT_FAILED},
     },

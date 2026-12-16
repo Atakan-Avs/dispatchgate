@@ -21,7 +21,12 @@ def test_worker_delivers_webhook(client: TestClient, database: Engine) -> None:
         "payload": {"amount_minor": 12990, "currency": "TRY"},
     }
 
-    assert client.post("/v1/collect", json=event).status_code == 204
+    assert (
+        client.post(
+            "/v1/collect", json=event, headers={"X-API-Key": "c" * 43}
+        ).status_code
+        == 204
+    )
 
     def handler(request: Request) -> Response:
         assert request.method == "POST"
@@ -95,7 +100,12 @@ def test_worker_retries_failed_webhook(
         "payload": {"amount_minor": 12990, "currency": "TRY"},
     }
 
-    assert client.post("/v1/collect", json=event).status_code == 204
+    assert (
+        client.post(
+            "/v1/collect", json=event, headers={"X-API-Key": "c" * 43}
+        ).status_code
+        == 204
+    )
 
     def handler(request: Request) -> Response:
         headers = {"Retry-After": retry_after} if retry_after is not None else {}
@@ -154,7 +164,12 @@ def test_worker_delivers_after_retry(client: TestClient, database: Engine) -> No
         "payload": {"amount_minor": 12990, "currency": "TRY"},
     }
 
-    assert client.post("/v1/collect", json=event).status_code == 204
+    assert (
+        client.post(
+            "/v1/collect", json=event, headers={"X-API-Key": "c" * 43}
+        ).status_code
+        == 204
+    )
 
     attempts = 0
 
@@ -221,7 +236,12 @@ def test_worker_stops_after_max_attempts(client: TestClient, database: Engine) -
         "payload": {"amount_minor": 12990, "currency": "TRY"},
     }
 
-    assert client.post("/v1/collect", json=event).status_code == 204
+    assert (
+        client.post(
+            "/v1/collect", json=event, headers={"X-API-Key": "c" * 43}
+        ).status_code
+        == 204
+    )
 
     attempts = 0
 
@@ -276,7 +296,11 @@ def test_worker_stops_after_max_attempts(client: TestClient, database: Engine) -
     assert delivery.last_http_status == 503
     assert delivery.failed_at is not None
 
-    response = client.get("/v1/events", params={"delivery_status": "failed"})
+    response = client.get(
+        "/v1/events",
+        params={"delivery_status": "failed"},
+        headers={"X-API-Key": "m" * 43},
+    )
 
     assert response.status_code == 200
 
@@ -297,7 +321,12 @@ def test_workers_do_not_claim_same_delivery(client: TestClient) -> None:
         "payload": {},
     }
 
-    assert client.post("/v1/collect", json=event).status_code == 204
+    assert (
+        client.post(
+            "/v1/collect", json=event, headers={"X-API-Key": "c" * 43}
+        ).status_code
+        == 204
+    )
 
     attempts = 0
 
@@ -336,7 +365,12 @@ def test_worker_recovers_expired_claim(client: TestClient, database: Engine) -> 
         "payload": {},
     }
 
-    assert client.post("/v1/collect", json=event).status_code == 204
+    assert (
+        client.post(
+            "/v1/collect", json=event, headers={"X-API-Key": "c" * 43}
+        ).status_code
+        == 204
+    )
 
     async def run() -> None:
         engine = create_database_engine()
@@ -396,7 +430,12 @@ def test_worker_fails_expired_final_claim(client: TestClient, database: Engine) 
         "payload": {},
     }
 
-    assert client.post("/v1/collect", json=event).status_code == 204
+    assert (
+        client.post(
+            "/v1/collect", json=event, headers={"X-API-Key": "c" * 43}
+        ).status_code
+        == 204
+    )
 
     with database.begin() as connection:
         connection.execute(

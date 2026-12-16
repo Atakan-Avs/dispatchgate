@@ -24,21 +24,27 @@ function formatTime(value: string | null) {
   return value === null ? '—' : dateTime.format(new Date(value))
 }
 
-export default function App() {
+function EventDashboard({
+  apiKey,
+  onDisconnect,
+}: {
+  apiKey: string
+  onDisconnect: () => void
+}) {
   const [events, setEvents] = useState<EventSummary[] | null>(null)
-  const [hasError, setHasError] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [refreshCount, setRefreshCount] = useState(0)
   const [deliveryStatus, setDeliveryStatus] = useState('all')
 
   function refreshEvents() {
-    setHasError(false)
+    setError(null)
     setEvents(null)
     setRefreshCount((count) => count + 1)
   }
 
   function changeDeliveryStatus(nextStatus: string) {
     setDeliveryStatus(nextStatus)
-    setHasError(false)
+    setError(null)
     setEvents(null)
   }
 
@@ -50,29 +56,44 @@ export default function App() {
       try {
         const response = await fetch(`/v1/events?${params}`, {
           signal: controller.signal,
+          headers: { 'X-API-Key': apiKey },
+          cache: 'no-store',
         })
+        if (response.status === 401 || response.status === 403) {
+          if (!controller.signal.aborted) {
+            setError('API anahtarı geçersiz veya erişim yetkisi yok.')
+          }
+          return
+        }
+
         if (!response.ok) {
           throw new Error(`Request failed with HTTP ${response.status}`)
         }
         const rows: EventSummary[] = await response.json()
         if (!controller.signal.aborted) setEvents(rows)
       } catch {
-        if (!controller.signal.aborted) setHasError(true)
+        if (!controller.signal.aborted) {
+          setError('Event’ler yüklenemedi. API bağlantısını kontrol et.')
+        }
       }
     }
 
     void loadEvents()
     return () => controller.abort()
-  }, [deliveryStatus, refreshCount])
+  }, [apiKey, deliveryStatus, refreshCount])
 
   return (
     <main>
       <h1>DispatchGate · Son event’ler</h1>
 
+      <button type="button" onClick={onDisconnect}>
+        Bağlantıyı kes
+      </button>
+
       <button
         type="button"
         onClick={refreshEvents}
-        disabled={events === null && !hasError}
+        disabled={events === null && !error}
       >
         Yenile
       </button>
@@ -90,10 +111,8 @@ export default function App() {
         </select>
       </label>
 
-      {hasError && (
-        <p role="alert">Event’ler yüklenemedi. API bağlantısını kontrol et.</p>
-      )}
-      {!hasError && events === null && <p role="status">Event’ler yükleniyor…</p>}
+      {error && <p role="alert">{error}</p>}
+      {!error && events === null && <p role="status">Event’ler yükleniyor…</p>}
 
       {events?.length === 0 && (
         <p>
@@ -133,6 +152,53 @@ export default function App() {
           </table>
         </div>
       )}
+    </main>
+  )
+}
+
+
+export default function App() {
+  const [apiKey, setApiKey] = useState('')
+  const [draftKey, setDraftKey] = useState('')
+
+  if (apiKey) {
+    return (
+      <EventDashboard
+        apiKey={apiKey}
+        onDisconnect={() => setApiKey('')}
+      />
+    )
+  }
+
+  return (
+    <main>
+      <h1>DispatchGate</h1>
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          const key = draftKey.trim()
+          if (!key) return
+
+          setApiKey(key)
+          setDraftKey('')
+        }}
+      >
+        <label>
+          Management API key{' '}
+          <input
+            type="password"
+            autoComplete="off"
+            value={draftKey}
+            onChange={(event) => setDraftKey(event.currentTarget.value)}
+            required
+          />
+        </label>
+
+        <button type="submit" disabled={!draftKey.trim()}>
+          Bağlan
+        </button>
+      </form>
     </main>
   )
 }
