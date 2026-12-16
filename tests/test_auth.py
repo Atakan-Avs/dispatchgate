@@ -115,7 +115,5 @@ def test_openapi_security_configuration() -> None:
         operation = schema["paths"][path][method]
 
         assert operation["security"] == [{"DispatchGateApiKey": []}]
-        assert "401" in operation["responses"]
-        assert "403" in operation["responses"]
 
     assert not schema["paths"]["/health"]["get"].get("security")

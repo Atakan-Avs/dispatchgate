@@ -1,73 +1,57 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query
 
+from app import schemas as schema
 from app.auth import require_management_key
-from app.database import get_database_engine
-from app.err import (
-    EVENT_SOURCE_ALREADY_EXISTS,
-    EVENT_SOURCE_NOT_FOUND,
-    INSUFFICIENT_API_KEY_PERMISSIONS,
-    INVALID_API_KEY,
+from app.database import (
+    ConnectionContext,
+    get_async_connection,
+    get_async_transaction,
 )
-from app.schemas import (
-    EventSourceCreate,
-    EventSourceSummary,
-    EventSourceUpdate,
-)
-from app.utils import sources as utils
+from app.utils import sources as util
 
-router = APIRouter(
-    prefix="/v1/sources",
-    tags=["sources"],
-    dependencies=[Depends(require_management_key)],
-    responses={
-        401: {"description": INVALID_API_KEY},
-        403: {"description": INSUFFICIENT_API_KEY_PERMISSIONS},
-    },
-)
+router = APIRouter(prefix="/v1/sources", tags=["sources"])
 
 
-@router.post(
-    "",
-    status_code=status.HTTP_201_CREATED,
-    responses={409: {"description": EVENT_SOURCE_ALREADY_EXISTS}},
-)
+@router.post("", status_code=201)
 async def create_source(
-    source: EventSourceCreate, request: Request
-) -> EventSourceSummary:
-    engine = get_database_engine(request.app)
-    return await utils.create_source(engine, source.name)
+    _key: Annotated[None, Depends(require_management_key)],
+    source: schema.EventSourceCreate,
+    conn: Annotated[ConnectionContext, Depends(get_async_transaction)],
+) -> schema.EventSourceSummary:
+    return await util.create_source(conn=conn, name=source.name)
 
 
 @router.get("")
 async def list_sources(
-    request: Request,
+    _key: Annotated[None, Depends(require_management_key)],
+    conn: Annotated[ConnectionContext, Depends(get_async_connection)],
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
-) -> list[EventSourceSummary]:
-    engine = get_database_engine(request.app)
-    return await utils.list_sources(engine, limit, offset)
+) -> list[schema.EventSourceSummary]:
+    return await util.list_sources(conn=conn, limit=limit, offset=offset)
 
 
-@router.get(
-    "/{source_id}",
-    responses={404: {"description": EVENT_SOURCE_NOT_FOUND}},
-)
-async def get_source(source_id: UUID, request: Request) -> EventSourceSummary:
-    engine = get_database_engine(request.app)
-    return await utils.get_source(engine, source_id)
-
-
-@router.patch(
-    "/{source_id}",
-    responses={404: {"description": EVENT_SOURCE_NOT_FOUND}},
-)
-async def update_source(
+@router.get("/{source_id}")
+async def get_source(
+    _key: Annotated[None, Depends(require_management_key)],
     source_id: UUID,
-    source: EventSourceUpdate,
-    request: Request,
-) -> EventSourceSummary:
-    engine = get_database_engine(request.app)
-    return await utils.update_source(engine, source_id, source.is_active)
+    conn: Annotated[ConnectionContext, Depends(get_async_connection)],
+) -> schema.EventSourceSummary:
+    return await util.get_source(conn=conn, source_id=source_id)
+
+
+@router.patch("/{source_id}")
+async def update_source(
+    _key: Annotated[None, Depends(require_management_key)],
+    source_id: UUID,
+    source: schema.EventSourceUpdate,
+    conn: Annotated[ConnectionContext, Depends(get_async_transaction)],
+) -> schema.EventSourceSummary:
+    return await util.update_source(
+        conn=conn,
+        source_id=source_id,
+        is_active=source.is_active,
+    )
