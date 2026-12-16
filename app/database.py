@@ -1,8 +1,8 @@
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
-from fastapi import FastAPI
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from fastapi import FastAPI, Request
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
 from app.config import Settings
 
@@ -33,3 +33,24 @@ def get_database_engine(application: FastAPI) -> AsyncEngine:
         engine = create_database_engine()
         application.state.event_engine = engine
     return engine
+
+
+ConnectionContext = AbstractAsyncContextManager[AsyncConnection]
+
+
+@asynccontextmanager
+async def _connection(
+    application: FastAPI, *, transaction: bool
+) -> AsyncGenerator[AsyncConnection]:
+    engine = get_database_engine(application)
+
+    async with engine.begin() if transaction else engine.connect() as conn:
+        yield conn
+
+
+async def get_async_connection(request: Request) -> ConnectionContext:
+    return _connection(request.app, transaction=False)
+
+
+async def get_async_transaction(request: Request) -> ConnectionContext:
+    return _connection(request.app, transaction=True)

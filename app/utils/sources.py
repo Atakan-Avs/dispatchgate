@@ -1,7 +1,6 @@
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.async_queries import (
     create_event_source,
@@ -9,12 +8,13 @@ from app.async_queries import (
     list_event_sources,
     update_event_source_status,
 )
+from app.database import ConnectionContext
 from app.err import EVENT_SOURCE_ALREADY_EXISTS, EVENT_SOURCE_NOT_FOUND
 from app.schemas import EventSourceSummary
 
 
-async def create_source(engine: AsyncEngine, name: str) -> EventSourceSummary:
-    async with engine.begin() as connection:
+async def create_source(conn: ConnectionContext, name: str) -> EventSourceSummary:
+    async with conn as connection:
         result = await create_event_source(
             connection,
             source_id=uuid4(),
@@ -32,9 +32,9 @@ async def create_source(engine: AsyncEngine, name: str) -> EventSourceSummary:
 
 
 async def list_sources(
-    engine: AsyncEngine, limit: int, offset: int
+    conn: ConnectionContext, limit: int, offset: int
 ) -> list[EventSourceSummary]:
-    async with engine.connect() as connection:
+    async with conn as connection:
         result = await list_event_sources(
             connection,
             limit=limit,
@@ -46,8 +46,8 @@ async def list_sources(
         ]
 
 
-async def get_source(engine: AsyncEngine, source_id: UUID) -> EventSourceSummary:
-    async with engine.connect() as connection:
+async def get_source(conn: ConnectionContext, source_id: UUID) -> EventSourceSummary:
+    async with conn as connection:
         result = await get_event_source(
             connection,
             source_id=source_id,
@@ -64,9 +64,9 @@ async def get_source(engine: AsyncEngine, source_id: UUID) -> EventSourceSummary
 
 
 async def update_source(
-    engine: AsyncEngine, source_id: UUID, is_active: bool
+    conn: ConnectionContext, source_id: UUID, is_active: bool
 ) -> EventSourceSummary:
-    async with engine.begin() as connection:
+    async with conn as connection:
         result = await update_event_source_status(
             connection,
             source_id=source_id,
