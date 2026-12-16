@@ -11,6 +11,8 @@ WEBHOOK_ATTEMPT_FAILED = "Webhook attempt failed ({error_type}). Status: {status
 WEBHOOK_DELIVERY_CLAIMED_AGAIN = "Webhook delivery was claimed again before completion."
 WEBHOOK_DELIVERY_NOT_FOUND = "Webhook delivery not found."
 WEBHOOK_DELIVERY_NOT_FAILED = "Only failed webhook deliveries can be replayed."
+INVALID_API_KEY = "Invalid or missing API key."
+INSUFFICIENT_API_KEY_PERMISSIONS = "Insufficient API key permissions."
 
 
 async def validation_error(

@@ -17,7 +17,7 @@ def test_collect_rejects_non_finite_payload_over_http() -> None:
         response = client.post(
             "/v1/collect",
             content=body,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "X-API-Key": "c" * 43},
         )
 
     assert response.status_code == 422

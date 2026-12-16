@@ -17,11 +17,11 @@ def test_collect_persists_event(client: TestClient) -> None:
         "payload": {"amount_minor": 12990, "currency": "TRY"},
     }
 
-    response = client.post("/v1/collect", json=event)
+    response = client.post("/v1/collect", json=event, headers={"X-API-Key": "c" * 43})
 
     assert response.status_code == 204
 
-    response = client.get("/v1/events")
+    response = client.get("/v1/events", headers={"X-API-Key": "m" * 43})
 
     assert response.status_code == 200
 
@@ -46,8 +46,12 @@ def test_collect_does_not_duplicate_event(client: TestClient, database: Engine) 
         "payload": {"amount_minor": 12990, "currency": "TRY"},
     }
 
-    first_response = client.post("/v1/collect", json=event)
-    second_response = client.post("/v1/collect", json=event)
+    first_response = client.post(
+        "/v1/collect", json=event, headers={"X-API-Key": "c" * 43}
+    )
+    second_response = client.post(
+        "/v1/collect", json=event, headers={"X-API-Key": "c" * 43}
+    )
 
     assert first_response.status_code == 204
     assert second_response.status_code == 204
@@ -80,7 +84,13 @@ def test_collect_handles_concurrent_duplicates(
 
     with ThreadPoolExecutor(max_workers=10) as executor:
         futures = [
-            executor.submit(client.post, "/v1/collect", json=event) for _ in range(10)
+            executor.submit(
+                client.post,
+                "/v1/collect",
+                json=event,
+                headers={"X-API-Key": "c" * 43},
+            )
+            for _ in range(10)
         ]
         responses = [future.result() for future in futures]
     assert all(response.status_code == 204 for response in responses)

@@ -1,4 +1,7 @@
-from pydantic import Field, SecretStr
+from re import fullmatch
+from typing import Self
+
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -9,6 +12,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         hide_input_in_errors=True,
+        dotenv_filtering="only_existing",
     )
 
     db_host: str = Field(min_length=1)
@@ -27,3 +31,31 @@ class Settings(BaseSettings):
             port=self.db_port,
             database=self.db_name,
         )
+
+
+class ApiKeySettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="DISPATCHGATE_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        hide_input_in_errors=True,
+        dotenv_filtering="only_existing",
+    )
+
+    collection_api_key: SecretStr = Field(min_length=32)
+    management_api_key: SecretStr = Field(min_length=32)
+
+    @field_validator("collection_api_key", "management_api_key")
+    @classmethod
+    def validate_api_key(cls, value: SecretStr) -> SecretStr:
+        if fullmatch(r"[A-Za-z0-9_-]+", value.get_secret_value()) is None:
+            raise ValueError("API keys must contain URL-safe ASCII characters")
+
+        return value
+
+    @model_validator(mode="after")
+    def validate_distinct_keys(self) -> Self:
+        if self.collection_api_key == self.management_api_key:
+            raise ValueError("Collection and management API keys must differ")
+
+        return self

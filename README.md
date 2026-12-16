@@ -22,6 +22,23 @@ Install dependencies with `poetry install`.
 
 Start the development server with:
 
+Before starting the API, configure two distinct API keys in `.env`:
+
+- `DISPATCHGATE_COLLECTION_API_KEY`: required for event collection.
+- `DISPATCHGATE_MANAGEMENT_API_KEY`: required for listing and replaying events.
+
+Generate each key independently using:
+
+`poetry run python -c "import secrets; print(secrets.token_urlsafe(32))"`
+
+Send the appropriate key through the `X-API-Key` header.
+Swagger UI supports API key authentication through Authorize.
+
+The local dashboard requires the management key.
+The health endpoint does not require authentication.
+
+Keep API keys private and never commit `.env`.
+
 `poetry run uvicorn app.main:app --reload`
 
 `GET http://127.0.0.1:8000/health` returns HTTP 200 and `{"status": "ok"}`.
