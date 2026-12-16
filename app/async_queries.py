@@ -105,6 +105,63 @@ returning
 
 
 @dataclass
+class CreateEventSourceOutput:
+    source_id: Any | None
+    name: str | None
+    is_active: bool | None
+    created_at: datetime | None
+
+
+async def create_event_source(
+    conn: AsyncConnection, *, source_id: Any | None, name: str | None
+) -> DbOutput[CreateEventSourceOutput]:
+    result = await conn.execute(
+        text("""insert into event_sources (
+    source_id,
+    name
+)
+values (
+    :source_id,
+    :name
+)
+on conflict (name) do nothing
+returning
+    source_id,
+    name,
+    is_active,
+    created_at;
+"""),
+        {"source_id": source_id, "name": name},
+    )
+    return DbOutput(CreateEventSourceOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
+class GetEventSourceOutput:
+    source_id: Any | None
+    name: str | None
+    is_active: bool | None
+    created_at: datetime | None
+
+
+async def get_event_source(
+    conn: AsyncConnection, *, source_id: Any | None
+) -> DbOutput[GetEventSourceOutput]:
+    result = await conn.execute(
+        text("""select
+    source_id,
+    name,
+    is_active,
+    created_at
+from event_sources
+where source_id = :source_id;
+"""),
+        {"source_id": source_id},
+    )
+    return DbOutput(GetEventSourceOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class GetWebhookDeliveryForReplayOutput:
     status: str | None
 
@@ -165,6 +222,35 @@ from new_event;
             "payload": payload,
         },
     )
+
+
+@dataclass
+class ListEventSourcesOutput:
+    source_id: Any | None
+    name: str | None
+    is_active: bool | None
+    created_at: datetime | None
+
+
+async def list_event_sources(
+    conn: AsyncConnection, *, limit: int | None, offset: int | None
+) -> DbOutput[ListEventSourcesOutput]:
+    result = await conn.execute(
+        text("""select
+    source_id,
+    name,
+    is_active,
+    created_at
+from event_sources
+order by
+    created_at desc,
+    source_id desc
+limit :limit
+offset :offset;
+"""),
+        {"limit": limit, "offset": offset},
+    )
+    return DbOutput(ListEventSourcesOutput(*row) for row in result)  # type: ignore
 
 
 @dataclass
@@ -320,3 +406,29 @@ returning event_id;
         {"event_id": event_id},
     )
     return DbOutput(ReplayWebhookDeliveryOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
+class UpdateEventSourceStatusOutput:
+    source_id: Any | None
+    name: str | None
+    is_active: bool | None
+    created_at: datetime | None
+
+
+async def update_event_source_status(
+    conn: AsyncConnection, *, is_active: bool | None, source_id: Any | None
+) -> DbOutput[UpdateEventSourceStatusOutput]:
+    result = await conn.execute(
+        text("""update event_sources
+set is_active = :is_active
+where source_id = :source_id
+returning
+    source_id,
+    name,
+    is_active,
+    created_at;
+"""),
+        {"is_active": is_active, "source_id": source_id},
+    )
+    return DbOutput(UpdateEventSourceStatusOutput(*row) for row in result)  # type: ignore

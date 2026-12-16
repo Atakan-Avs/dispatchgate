@@ -55,3 +55,26 @@ class EventSummary(BaseModel):
     last_error: str | None
     last_http_status: int | None
     failed_at: AwareDatetime | None
+
+
+class EventSourceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(
+        min_length=1,
+        max_length=100,
+        pattern=r"^[a-z][a-z0-9_-]*$",
+    )
+
+
+class EventSourceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_active: bool = Field(strict=True)
+
+
+class EventSourceSummary(BaseModel):
+    source_id: UUID
+    name: str
+    is_active: bool
+    created_at: AwareDatetime
