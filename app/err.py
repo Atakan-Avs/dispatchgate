@@ -13,6 +13,8 @@ WEBHOOK_DELIVERY_NOT_FOUND = "Webhook delivery not found."
 WEBHOOK_DELIVERY_NOT_FAILED = "Only failed webhook deliveries can be replayed."
 INVALID_API_KEY = "Invalid or missing API key."
 INSUFFICIENT_API_KEY_PERMISSIONS = "Insufficient API key permissions."
+EVENT_SOURCE_ALREADY_EXISTS = "Event source already exists."
+EVENT_SOURCE_NOT_FOUND = "Event source not found."
 
 
 async def validation_error(

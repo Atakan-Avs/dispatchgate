@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from app.config import ApiKeySettings
 from app.database import lifespan as database_lifespan
 from app.err import validation_error
-from app.routers import events, health
+from app.routers import events, health, sources
 
 
 @asynccontextmanager
@@ -25,3 +25,4 @@ app = FastAPI(
 )
 app.include_router(health.router)
 app.include_router(events.router)
+app.include_router(sources.router)
