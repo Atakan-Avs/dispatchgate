@@ -1,5 +1,6 @@
 select
     event.event_id,
+    event.source_id,
     event.event_type,
     event.occurred_at,
     event.received_at,

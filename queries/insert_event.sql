@@ -3,13 +3,15 @@ with new_event as (
         event_id,
         event_type,
         occurred_at,
-        payload
+        payload,
+        source_id
     )
     values (
         :event_id,
         :event_type,
         :occurred_at,
-        :payload
+        :payload,
+        :source_id
     )
     on conflict (event_id) do nothing
     returning event_id

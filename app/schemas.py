@@ -55,6 +55,7 @@ class EventSummary(BaseModel):
     last_error: str | None
     last_http_status: int | None
     failed_at: AwareDatetime | None
+    source_id: UUID | None
 
 
 class EventSourceCreate(BaseModel):
