@@ -188,6 +188,7 @@ async def insert_event(
     event_type: str | None,
     occurred_at: datetime | None,
     payload: str | None,
+    source_id: Any | None,
 ) -> None:
     await conn.execute(
         text("""with new_event as (
@@ -195,13 +196,15 @@ async def insert_event(
         event_id,
         event_type,
         occurred_at,
-        payload
+        payload,
+        source_id
     )
     values (
         :event_id,
         :event_type,
         :occurred_at,
-        :payload
+        :payload,
+        :source_id
     )
     on conflict (event_id) do nothing
     returning event_id
@@ -220,6 +223,7 @@ from new_event;
             "event_type": event_type,
             "occurred_at": occurred_at,
             "payload": payload,
+            "source_id": source_id,
         },
     )
 
@@ -256,6 +260,7 @@ offset :offset;
 @dataclass
 class ListRecentEventsOutput:
     event_id: Any | None
+    source_id: Any | None
     event_type: str | None
     occurred_at: datetime | None
     received_at: datetime | None
@@ -273,6 +278,7 @@ async def list_recent_events(
     result = await conn.execute(
         text("""select
     event.event_id,
+    event.source_id,
     event.event_type,
     event.occurred_at,
     event.received_at,

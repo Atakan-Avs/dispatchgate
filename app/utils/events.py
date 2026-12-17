@@ -18,7 +18,11 @@ from app.err import (
 )
 
 
-async def collect(conn: ConnectionContext, event: schema.EventCreate) -> None:
+async def collect(
+    conn: ConnectionContext,
+    event: schema.EventCreate,
+    source_id: UUID | None = None,
+) -> None:
     async with conn as connection:
         await insert_event(
             connection,
@@ -26,6 +30,7 @@ async def collect(conn: ConnectionContext, event: schema.EventCreate) -> None:
             event_type=event.event_type,
             occurred_at=event.occurred_at,
             payload=dumps(event.payload, allow_nan=False),
+            source_id=source_id,
         )
 
 
