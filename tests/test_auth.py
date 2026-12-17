@@ -1,10 +1,14 @@
+from contextlib import asynccontextmanager
+from hashlib import sha256
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.config import ApiKeySettings
+from app.database import get_async_connection
 from app.main import app
 
 
@@ -57,6 +61,7 @@ def test_reject_unauthorized_requests(
     wrong_key: str,
     key_type: str,
     expected_status: int,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     keys = {
         "empty": b"",
@@ -78,6 +83,29 @@ def test_reject_unauthorized_requests(
         else None
     )
 
+    connection = Mock()
+    result = Mock()
+    result.all.return_value = iter(())
+    lookup = AsyncMock(return_value=result)
+
+    monkeypatch.setattr(
+        "app.auth.get_active_event_source_by_api_key_hash",
+        lookup,
+    )
+
+    @asynccontextmanager
+    async def connection_context():
+        yield connection
+
+    async def get_test_connection():
+        return connection_context()
+
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_async_connection,
+        get_test_connection,
+    )
+
     with TestClient(app) as client:
         response = client.request(
             method,
@@ -88,6 +116,14 @@ def test_reject_unauthorized_requests(
 
         assert response.status_code == expected_status
         assert app.state.event_engine is None
+
+    if path == "/v1/collect" and key_type == "invalid":
+        lookup.assert_awaited_once_with(
+            connection,
+            api_key_hash=sha256(keys["invalid"]).hexdigest(),
+        )
+    else:
+        lookup.assert_not_called()
 
     if expected_status == 401:
         assert response.json() == {"detail": "Invalid or missing API key."}

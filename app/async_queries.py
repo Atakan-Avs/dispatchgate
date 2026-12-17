@@ -137,6 +137,25 @@ returning
 
 
 @dataclass
+class GetActiveEventSourceByApiKeyHashOutput:
+    source_id: Any | None
+
+
+async def get_active_event_source_by_api_key_hash(
+    conn: AsyncConnection, *, api_key_hash: str | None
+) -> DbOutput[GetActiveEventSourceByApiKeyHashOutput]:
+    result = await conn.execute(
+        text("""select source_id
+from event_sources
+where api_key_hash = :api_key_hash
+  and is_active = true;
+"""),
+        {"api_key_hash": api_key_hash},
+    )
+    return DbOutput(GetActiveEventSourceByApiKeyHashOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class GetEventSourceOutput:
     source_id: Any | None
     name: str | None
