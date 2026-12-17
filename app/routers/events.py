@@ -19,11 +19,11 @@ router = APIRouter(
 
 @router.post("/collect", status_code=204, response_class=Response)
 async def collect(
-    _key: Annotated[None, Depends(require_collection_key)],
+    source_id: Annotated[UUID | None, Depends(require_collection_key)],
     event: schema.EventCreate,
     conn: Annotated[ConnectionContext, Depends(get_async_transaction)],
 ) -> None:
-    await util.collect(conn=conn, event=event)
+    await util.collect(conn=conn, event=event, source_id=source_id)
 
 
 @router.get("/events")
