@@ -415,6 +415,25 @@ returning event_id;
 
 
 @dataclass
+class UpdateEventSourceApiKeyOutput:
+    source_id: Any | None
+
+
+async def update_event_source_api_key(
+    conn: AsyncConnection, *, api_key_hash: str | None, source_id: Any | None
+) -> DbOutput[UpdateEventSourceApiKeyOutput]:
+    result = await conn.execute(
+        text("""update event_sources
+set api_key_hash = :api_key_hash
+where source_id = :source_id
+returning source_id;
+"""),
+        {"api_key_hash": api_key_hash, "source_id": source_id},
+    )
+    return DbOutput(UpdateEventSourceApiKeyOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class UpdateEventSourceStatusOutput:
     source_id: Any | None
     name: str | None

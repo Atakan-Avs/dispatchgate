@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from app import schemas as schema
 from app.auth import require_management_key
@@ -54,4 +54,19 @@ async def update_source(
         conn=conn,
         source_id=source_id,
         is_active=source.is_active,
+    )
+
+
+@router.post("/{source_id}/api-key")
+async def rotate_source_api_key(
+    _key: Annotated[None, Depends(require_management_key)],
+    source_id: UUID,
+    response: Response,
+    conn: Annotated[ConnectionContext, Depends(get_async_transaction)],
+) -> schema.EventSourceApiKey:
+    response.headers["Cache-Control"] = "no-store"
+
+    return await util.rotate_source_api_key(
+        conn=conn,
+        source_id=source_id,
     )
