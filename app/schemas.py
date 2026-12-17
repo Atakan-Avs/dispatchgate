@@ -79,3 +79,8 @@ class EventSourceSummary(BaseModel):
     name: str
     is_active: bool
     created_at: AwareDatetime
+
+
+class EventSourceApiKey(BaseModel):
+    source_id: UUID
+    api_key: str

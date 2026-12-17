@@ -1,3 +1,5 @@
+from hashlib import sha256
+from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
@@ -6,11 +8,12 @@ from app.async_queries import (
     create_event_source,
     get_event_source,
     list_event_sources,
+    update_event_source_api_key,
     update_event_source_status,
 )
 from app.database import ConnectionContext
 from app.err import EVENT_SOURCE_ALREADY_EXISTS, EVENT_SOURCE_NOT_FOUND
-from app.schemas import EventSourceSummary
+from app.schemas import EventSourceApiKey, EventSourceSummary
 
 
 async def create_source(conn: ConnectionContext, name: str) -> EventSourceSummary:
@@ -81,3 +84,29 @@ async def update_source(
             )
 
         return EventSourceSummary.model_validate(row, from_attributes=True)
+
+
+async def rotate_source_api_key(
+    conn: ConnectionContext, source_id: UUID
+) -> EventSourceApiKey:
+    api_key = token_urlsafe(32)
+    api_key_hash = sha256(api_key.encode("ascii")).hexdigest()
+
+    async with conn as connection:
+        result = await update_event_source_api_key(
+            connection,
+            source_id=source_id,
+            api_key_hash=api_key_hash,
+        )
+        row = next(result.all(), None)
+
+        if row is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=EVENT_SOURCE_NOT_FOUND,
+            )
+
+        return EventSourceApiKey(
+            source_id=source_id,
+            api_key=api_key,
+        )
