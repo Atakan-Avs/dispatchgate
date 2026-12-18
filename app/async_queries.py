@@ -296,6 +296,7 @@ async def list_recent_events(
     *,
     delivery_status: str | None,
     source_id: Any | None,
+    event_type: str | None,
     limit: int | None,
 ) -> DbOutput[ListRecentEventsOutput]:
     result = await conn.execute(
@@ -323,12 +324,21 @@ and (
     cast(:source_id as uuid) is null
     or event.source_id = :source_id
 )
+and (
+    cast(:event_type as text) is null
+    or event.event_type = :event_type
+)
 order by
     event.received_at desc,
     event.event_id desc
 limit :limit;
 """),
-        {"delivery_status": delivery_status, "source_id": source_id, "limit": limit},
+        {
+            "delivery_status": delivery_status,
+            "source_id": source_id,
+            "event_type": event_type,
+            "limit": limit,
+        },
     )
     return DbOutput(ListRecentEventsOutput(*row) for row in result)  # type: ignore
 
