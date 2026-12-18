@@ -38,12 +38,14 @@ async def list_events(
     conn: ConnectionContext,
     limit: int,
     delivery_status: Literal["all", "pending", "delivered", "failed"],
+    source_id: UUID | None = None,
 ) -> list[schema.EventSummary]:
     async with conn as connection:
         result = await list_recent_events(
             connection,
             limit=limit,
             delivery_status=delivery_status,
+            source_id=source_id,
         )
         return [
             schema.EventSummary.model_validate(row, from_attributes=True)
