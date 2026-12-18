@@ -22,6 +22,10 @@ and (
     cast(:source_id as uuid) is null
     or event.source_id = :source_id
 )
+and (
+    cast(:event_type as text) is null
+    or event.event_type = :event_type
+)
 order by
     event.received_at desc,
     event.event_id desc

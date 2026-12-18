@@ -35,12 +35,17 @@ async def list_events(
         Literal["all", "pending", "delivered", "failed"], Query()
     ] = "all",
     source_id: Annotated[UUID | None, Query()] = None,
+    event_type: Annotated[
+        str | None,
+        Query(min_length=1, max_length=100, pattern=r"^[a-z][a-z0-9_]*$"),
+    ] = None,
 ) -> list[schema.EventSummary]:
     return await util.list_events(
         conn=conn,
         limit=limit,
         delivery_status=delivery_status,
         source_id=source_id,
+        event_type=event_type,
     )
 
 
