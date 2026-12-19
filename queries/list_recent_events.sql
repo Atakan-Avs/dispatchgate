@@ -26,6 +26,11 @@ and (
     cast(:event_type as text) is null
     or event.event_type = :event_type
 )
+and (
+    cast(:cursor_received_at as timestamptz) is null
+    or (event.received_at, event.event_id) <
+        (cast(:cursor_received_at as timestamptz), cast(:cursor_event_id as uuid))
+)
 order by
     event.received_at desc,
     event.event_id desc
