@@ -58,6 +58,10 @@ class EventSummary(BaseModel):
     source_id: UUID | None
 
 
+class EventDetail(EventSummary):
+    payload: dict[str, JsonValue]
+
+
 class EventSourceCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

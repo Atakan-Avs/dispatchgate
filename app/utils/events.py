@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from app import schemas as schema
 from app.async_queries import (
+    get_event_by_id,
     get_webhook_delivery_for_replay,
     insert_event,
     list_recent_events,
@@ -14,6 +15,7 @@ from app.async_queries import (
 )
 from app.database import ConnectionContext
 from app.err import (
+    EVENT_NOT_FOUND,
     INCOMPLETE_EVENT_CURSOR,
     WEBHOOK_DELIVERY_NOT_FAILED,
     WEBHOOK_DELIVERY_NOT_FOUND,
@@ -65,6 +67,27 @@ async def list_events(
             schema.EventSummary.model_validate(row, from_attributes=True)
             for row in result.all()
         ]
+
+
+async def get_event(
+    conn: ConnectionContext,
+    event_id: UUID,
+) -> schema.EventDetail:
+    async with conn as connection:
+        result = await get_event_by_id(
+            connection,
+            event_id=event_id,
+        )
+
+        row = next(result.all(), None)
+
+        if row is None:
+            raise HTTPException(
+                status_code=404,
+                detail=EVENT_NOT_FOUND,
+            )
+
+        return schema.EventDetail.model_validate(row, from_attributes=True)
 
 
 async def replay_event(conn: ConnectionContext, event_id: UUID) -> None:
