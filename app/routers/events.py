@@ -54,6 +54,15 @@ async def list_events(
     )
 
 
+@router.get("/events/{event_id}")
+async def get_event(
+    _key: Annotated[None, Depends(require_management_key)],
+    event_id: UUID,
+    conn: Annotated[ConnectionContext, Depends(get_async_connection)],
+) -> schema.EventDetail:
+    return await util.get_event(conn=conn, event_id=event_id)
+
+
 @router.post(
     "/events/{event_id}/replay",
     status_code=204,

@@ -156,6 +156,50 @@ where api_key_hash = :api_key_hash
 
 
 @dataclass
+class GetEventByIdOutput:
+    event_id: Any | None
+    source_id: Any | None
+    event_type: str | None
+    occurred_at: datetime | None
+    received_at: datetime | None
+    payload: Json | None
+    delivery_status: str | None
+    attempt_count: int | None
+    next_attempt_at: datetime | None
+    last_error: str | None
+    last_http_status: int | None
+    failed_at: datetime | None
+
+
+async def get_event_by_id(
+    conn: AsyncConnection, *, event_id: Any | None
+) -> DbOutput[GetEventByIdOutput]:
+    result = await conn.execute(
+        text("""select
+    event.event_id,
+    event.source_id,
+    event.event_type,
+    event.occurred_at,
+    event.received_at,
+    event.payload,
+    delivery.status as delivery_status,
+    delivery.attempt_count,
+    delivery.next_attempt_at,
+    delivery.last_error,
+    delivery.last_http_status,
+    delivery.failed_at
+from events as event
+left join event_deliveries as delivery
+    on delivery.event_id = event.event_id
+    and delivery.destination = 'webhook'
+where event.event_id = :event_id;
+"""),
+        {"event_id": event_id},
+    )
+    return DbOutput(GetEventByIdOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class GetEventSourceOutput:
     source_id: Any | None
     name: str | None
