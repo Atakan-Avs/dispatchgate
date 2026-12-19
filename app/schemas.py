@@ -85,6 +85,15 @@ class EventSourceSummary(BaseModel):
     created_at: AwareDatetime
 
 
+class EventSourceStats(BaseModel):
+    source_id: UUID
+    total_events: int
+    delivered_events: int
+    pending_events: int
+    failed_events: int
+    events_without_delivery: int
+
+
 class EventSourceApiKey(BaseModel):
     source_id: UUID
     api_key: str

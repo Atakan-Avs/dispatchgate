@@ -43,6 +43,15 @@ async def get_source(
     return await util.get_source(conn=conn, source_id=source_id)
 
 
+@router.get("/{source_id}/stats")
+async def get_source_stats(
+    _key: Annotated[None, Depends(require_management_key)],
+    source_id: UUID,
+    conn: Annotated[ConnectionContext, Depends(get_async_connection)],
+) -> schema.EventSourceStats:
+    return await util.get_source_stats(conn=conn, source_id=source_id)
+
+
 @router.patch("/{source_id}")
 async def update_source(
     _key: Annotated[None, Depends(require_management_key)],
