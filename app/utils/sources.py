@@ -7,13 +7,14 @@ from fastapi import HTTPException, status
 from app.async_queries import (
     create_event_source,
     get_event_source,
+    get_event_source_stats,
     list_event_sources,
     update_event_source_api_key,
     update_event_source_status,
 )
 from app.database import ConnectionContext
 from app.err import EVENT_SOURCE_ALREADY_EXISTS, EVENT_SOURCE_NOT_FOUND
-from app.schemas import EventSourceApiKey, EventSourceSummary
+from app.schemas import EventSourceApiKey, EventSourceStats, EventSourceSummary
 
 
 async def create_source(conn: ConnectionContext, name: str) -> EventSourceSummary:
@@ -64,6 +65,26 @@ async def get_source(conn: ConnectionContext, source_id: UUID) -> EventSourceSum
             )
 
         return EventSourceSummary.model_validate(row, from_attributes=True)
+
+
+async def get_source_stats(
+    conn: ConnectionContext, source_id: UUID
+) -> EventSourceStats:
+    async with conn as connection:
+        result = await get_event_source_stats(
+            connection,
+            source_id=source_id,
+        )
+
+        row = next(result.all(), None)
+
+        if row is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=EVENT_SOURCE_NOT_FOUND,
+            )
+
+        return EventSourceStats.model_validate(row, from_attributes=True)
 
 
 async def update_source(

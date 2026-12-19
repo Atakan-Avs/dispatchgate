@@ -225,6 +225,49 @@ where source_id = :source_id;
 
 
 @dataclass
+class GetEventSourceStatsOutput:
+    source_id: Any | None
+    total_events: int | None
+    delivered_events: int | None
+    pending_events: int | None
+    failed_events: int | None
+    events_without_delivery: int | None
+
+
+async def get_event_source_stats(
+    conn: AsyncConnection, *, source_id: Any | None
+) -> DbOutput[GetEventSourceStatsOutput]:
+    result = await conn.execute(
+        text("""select
+    source.source_id,
+    count(event.event_id) as total_events,
+    count(event.event_id) filter (
+        where delivery.status = 'delivered'
+    ) as delivered_events,
+    count(event.event_id) filter (
+        where delivery.status = 'pending'
+    ) as pending_events,
+    count(event.event_id) filter (
+        where delivery.status = 'failed'
+    ) as failed_events,
+    count(event.event_id) filter (
+        where delivery.event_id is null
+    ) as events_without_delivery
+from event_sources as source
+left join events as event
+    on event.source_id = source.source_id
+left join event_deliveries as delivery
+    on delivery.event_id = event.event_id
+    and delivery.destination = 'webhook'
+where source.source_id = :source_id
+group by source.source_id;
+"""),
+        {"source_id": source_id},
+    )
+    return DbOutput(GetEventSourceStatsOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class GetWebhookDeliveryForReplayOutput:
     status: str | None
 
