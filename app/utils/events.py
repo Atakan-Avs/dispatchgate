@@ -1,3 +1,4 @@
+from datetime import datetime
 from json import dumps
 from typing import Literal
 from uuid import UUID
@@ -13,6 +14,7 @@ from app.async_queries import (
 )
 from app.database import ConnectionContext
 from app.err import (
+    INCOMPLETE_EVENT_CURSOR,
     WEBHOOK_DELIVERY_NOT_FAILED,
     WEBHOOK_DELIVERY_NOT_FOUND,
 )
@@ -40,7 +42,15 @@ async def list_events(
     delivery_status: Literal["all", "pending", "delivered", "failed"],
     source_id: UUID | None = None,
     event_type: str | None = None,
+    cursor_received_at: datetime | None = None,
+    cursor_event_id: UUID | None = None,
 ) -> list[schema.EventSummary]:
+    if (cursor_received_at is None) != (cursor_event_id is None):
+        raise HTTPException(
+            status_code=422,
+            detail=INCOMPLETE_EVENT_CURSOR,
+        )
+
     async with conn as connection:
         result = await list_recent_events(
             connection,
@@ -48,6 +58,8 @@ async def list_events(
             delivery_status=delivery_status,
             source_id=source_id,
             event_type=event_type,
+            cursor_received_at=cursor_received_at,
+            cursor_event_id=cursor_event_id,
         )
         return [
             schema.EventSummary.model_validate(row, from_attributes=True)

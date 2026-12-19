@@ -15,6 +15,7 @@ INVALID_API_KEY = "Invalid or missing API key."
 INSUFFICIENT_API_KEY_PERMISSIONS = "Insufficient API key permissions."
 EVENT_SOURCE_ALREADY_EXISTS = "Event source already exists."
 EVENT_SOURCE_NOT_FOUND = "Event source not found."
+INCOMPLETE_EVENT_CURSOR = "Both cursor parameters must be provided together."
 
 
 async def validation_error(
