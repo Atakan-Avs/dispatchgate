@@ -226,6 +226,27 @@ def test_worker_delivers_after_retry(client: TestClient, database: Engine) -> No
     assert delivery.last_http_status is None
     assert delivery.failed_at is None
 
+    with database.connect() as connection:
+        history = connection.execute(
+            text("""
+                SELECT
+                    replay_generation,
+                    attempt_count,
+                    is_successful,
+                    http_status,
+                    error_type
+                FROM event_delivery_attempts
+                WHERE event_id = :event_id
+                ORDER BY replay_generation, attempt_count
+            """),
+            {"event_id": event_id},
+        ).all()
+
+    assert [tuple(attempt) for attempt in history] == [
+        (0, 1, False, 503, "HTTPStatusError"),
+        (0, 2, True, 200, None),
+    ]
+
 
 def test_worker_stops_after_max_attempts(client: TestClient, database: Engine) -> None:
     event_id = str(uuid4())

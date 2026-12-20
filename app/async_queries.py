@@ -287,6 +287,55 @@ for update;
     return DbOutput(GetWebhookDeliveryForReplayOutput(*row) for row in result)  # type: ignore
 
 
+async def insert_delivery_attempt(
+    conn: AsyncConnection,
+    *,
+    event_id: Any | None,
+    replay_generation: int | None,
+    attempt_count: int | None,
+    started_at: datetime | None,
+    duration_ms: int | None,
+    is_successful: bool | None,
+    http_status: int | None,
+    error_type: str | None,
+) -> None:
+    await conn.execute(
+        text("""insert into event_delivery_attempts (
+    event_id,
+    destination,
+    replay_generation,
+    attempt_count,
+    started_at,
+    duration_ms,
+    is_successful,
+    http_status,
+    error_type
+)
+values (
+    :event_id,
+    'webhook',
+    :replay_generation,
+    :attempt_count,
+    :started_at,
+    :duration_ms,
+    :is_successful,
+    :http_status,
+    :error_type
+);
+"""),
+        {
+            "event_id": event_id,
+            "replay_generation": replay_generation,
+            "attempt_count": attempt_count,
+            "started_at": started_at,
+            "duration_ms": duration_ms,
+            "is_successful": is_successful,
+            "http_status": http_status,
+            "error_type": error_type,
+        },
+    )
+
+
 async def insert_event(
     conn: AsyncConnection,
     *,
