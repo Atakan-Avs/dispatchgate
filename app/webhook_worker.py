@@ -5,12 +5,14 @@ from email.utils import parsedate_to_datetime
 from math import ceil
 from random import randint
 from sys import stderr
+from time import monotonic_ns
 
 from httpx2 import URL, AsyncClient, HTTPError, HTTPStatusError, InvalidURL
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.async_queries import (
     claim_webhook_delivery,
+    insert_delivery_attempt,
     mark_webhook_delivered,
     record_webhook_failure,
 )
@@ -84,6 +86,10 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
         }
     )
 
+    started_at = datetime.now(UTC)
+    started_ns = monotonic_ns()
+    http_status: int | None = None
+
     try:
         async with (
             asyncio.timeout(10),
@@ -94,8 +100,10 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
                 headers={"Idempotency-Key": str(event.event_id)},
             ) as response,
         ):
+            http_status = response.status_code
             response.raise_for_status()
     except (HTTPError, TimeoutError) as error:
+        duration_ms = (monotonic_ns() - started_ns) // 1_000_000
         retryable = True
 
         if isinstance(error, HTTPStatusError):
@@ -134,6 +142,19 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
                 ),
             )
             failure = next(result.all(), None)
+
+            if failure is not None:
+                await insert_delivery_attempt(
+                    connection,
+                    event_id=event.event_id,
+                    replay_generation=replay_generation,
+                    attempt_count=attempt_count,
+                    started_at=started_at,
+                    duration_ms=duration_ms,
+                    is_successful=False,
+                    http_status=http_status,
+                    error_type=type(error).__name__,
+                )
         status = failure.status if failure is not None else "claim changed"
         print(
             WEBHOOK_ATTEMPT_FAILED.format(
@@ -144,6 +165,8 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
         )
         return 1
 
+    duration_ms = (monotonic_ns() - started_ns) // 1_000_000
+
     async with engine.begin() as connection:
         result = await mark_webhook_delivered(
             connection,
@@ -152,6 +175,19 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
             replay_generation=replay_generation,
         )
         updated = next(result.all(), None) is not None
+
+        if updated:
+            await insert_delivery_attempt(
+                connection,
+                event_id=event.event_id,
+                replay_generation=replay_generation,
+                attempt_count=attempt_count,
+                started_at=started_at,
+                duration_ms=duration_ms,
+                is_successful=True,
+                http_status=http_status,
+                error_type=None,
+            )
 
     if not updated:
         print(WEBHOOK_DELIVERY_CLAIMED_AGAIN, file=stderr)
