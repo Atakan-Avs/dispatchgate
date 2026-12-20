@@ -5,13 +5,14 @@ from fastapi import APIRouter, Depends, Query, Response
 from pydantic import AwareDatetime
 
 from app import schemas as schema
-from app.auth import require_collection_key, require_management_key
+from app.auth import require_management_key
 from app.database import (
     ConnectionContext,
     get_async_connection,
     get_async_transaction,
 )
 from app.utils import events as util
+from app.utils.rate_limit import require_collection_rate_limit
 
 router = APIRouter(
     prefix="/v1",
@@ -20,7 +21,7 @@ router = APIRouter(
 
 @router.post("/collect", status_code=204, response_class=Response)
 async def collect(
-    source_id: Annotated[UUID | None, Depends(require_collection_key)],
+    source_id: Annotated[UUID | None, Depends(require_collection_rate_limit)],
     event: schema.EventCreate,
     conn: Annotated[ConnectionContext, Depends(get_async_transaction)],
 ) -> None:

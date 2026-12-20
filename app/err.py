@@ -17,6 +17,7 @@ EVENT_SOURCE_ALREADY_EXISTS = "Event source already exists."
 EVENT_SOURCE_NOT_FOUND = "Event source not found."
 INCOMPLETE_EVENT_CURSOR = "Both cursor parameters must be provided together."
 EVENT_NOT_FOUND = "Event not found."
+RATE_LIMIT_EXCEEDED = "Rate limit exceeded."
 
 
 async def validation_error(
