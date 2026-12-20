@@ -59,3 +59,16 @@ class ApiKeySettings(BaseSettings):
             raise ValueError("Collection and management API keys must differ")
 
         return self
+
+
+class RateLimitSettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="DISPATCHGATE_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        hide_input_in_errors=True,
+        dotenv_filtering="only_existing",
+    )
+
+    rate_limit_requests: int = Field(default=100, ge=1)
+    rate_limit_window_seconds: int = Field(default=60, ge=1)

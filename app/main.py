@@ -1,10 +1,11 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from time import monotonic
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
-from app.config import ApiKeySettings
+from app.config import ApiKeySettings, RateLimitSettings
 from app.database import lifespan as database_lifespan
 from app.err import validation_error
 from app.routers import events, health, sources
@@ -13,6 +14,9 @@ from app.routers import events, health, sources
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
     application.state.api_key_settings = ApiKeySettings.model_validate({})
+    application.state.rate_limit_settings = RateLimitSettings.model_validate({})
+    application.state.rate_limit_windows = {}
+    application.state.rate_limit_last_cleanup = monotonic()
 
     async with database_lifespan(application):
         yield
