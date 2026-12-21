@@ -126,10 +126,16 @@ def test_reject_unauthorized_requests(
         lookup.assert_not_called()
 
     if expected_status == 401:
-        assert response.json() == {"detail": "Invalid or missing API key."}
+        assert response.json() == {
+            "code": "AUTH1001",
+            "detail": "Invalid or missing API key.",
+        }
         assert response.headers["WWW-Authenticate"] == "APIKey"
     else:
-        assert response.json() == {"detail": "Insufficient API key permissions."}
+        assert response.json() == {
+            "code": "AUTH1002",
+            "detail": "Insufficient API key permissions.",
+        }
 
 
 def test_openapi_security_configuration() -> None:

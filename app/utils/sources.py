@@ -3,8 +3,6 @@ from hashlib import sha256
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
-from fastapi import HTTPException, status
-
 from app.async_queries import (
     create_event_source,
     get_event_source,
@@ -16,9 +14,9 @@ from app.async_queries import (
 )
 from app.database import ConnectionContext
 from app.err import (
-    EVENT_SOURCE_ALREADY_EXISTS,
-    EVENT_SOURCE_NOT_FOUND,
-    INVALID_TRAFFIC_TIME_RANGE,
+    EventSourceAlreadyExistsError,
+    EventSourceNotFoundError,
+    InvalidTrafficTimeRangeError,
 )
 from app.schemas import (
     EventSourceApiKey,
@@ -38,10 +36,7 @@ async def create_source(conn: ConnectionContext, name: str) -> EventSourceSummar
         row = next(result.all(), None)
 
         if row is None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=EVENT_SOURCE_ALREADY_EXISTS,
-            )
+            raise EventSourceAlreadyExistsError()
 
         return EventSourceSummary.model_validate(row, from_attributes=True)
 
@@ -70,10 +65,7 @@ async def get_source(conn: ConnectionContext, source_id: UUID) -> EventSourceSum
         row = next(result.all(), None)
 
         if row is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=EVENT_SOURCE_NOT_FOUND,
-            )
+            raise EventSourceNotFoundError()
 
         return EventSourceSummary.model_validate(row, from_attributes=True)
 
@@ -90,10 +82,7 @@ async def get_source_stats(
         row = next(result.all(), None)
 
         if row is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=EVENT_SOURCE_NOT_FOUND,
-            )
+            raise EventSourceNotFoundError()
 
         return EventSourceStats.model_validate(row, from_attributes=True)
 
@@ -108,10 +97,7 @@ async def get_source_traffic(
         start_at = start_at.astimezone(UTC)
         end_at = end_at.astimezone(UTC)
     except OverflowError as error:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=INVALID_TRAFFIC_TIME_RANGE,
-        ) from error
+        raise InvalidTrafficTimeRangeError() from error
 
     if (
         start_at >= end_at
@@ -121,10 +107,7 @@ async def get_source_traffic(
         or end_at.second
         or end_at.microsecond
     ):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=INVALID_TRAFFIC_TIME_RANGE,
-        )
+        raise InvalidTrafficTimeRangeError()
 
     async with conn as connection:
         result = await get_event_source_traffic(
@@ -137,10 +120,7 @@ async def get_source_traffic(
         rows = list(result.all())
 
         if not rows:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=EVENT_SOURCE_NOT_FOUND,
-            )
+            raise EventSourceNotFoundError()
 
         return [
             EventSourceTraffic.model_validate(row, from_attributes=True) for row in rows
@@ -159,10 +139,7 @@ async def update_source(
         row = next(result.all(), None)
 
         if row is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=EVENT_SOURCE_NOT_FOUND,
-            )
+            raise EventSourceNotFoundError()
 
         return EventSourceSummary.model_validate(row, from_attributes=True)
 
@@ -182,10 +159,7 @@ async def rotate_source_api_key(
         row = next(result.all(), None)
 
         if row is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=EVENT_SOURCE_NOT_FOUND,
-            )
+            raise EventSourceNotFoundError()
 
         return EventSourceApiKey(
             source_id=source_id,

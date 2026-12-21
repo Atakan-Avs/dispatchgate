@@ -3,11 +3,11 @@ from time import monotonic
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, Request
 
 from app.auth import require_collection_key
 from app.config import RateLimitSettings
-from app.err import RATE_LIMIT_EXCEEDED
+from app.err import RateLimitExceededError
 
 
 def check_rate_limit(
@@ -70,10 +70,6 @@ async def require_collection_rate_limit(
     )
 
     if retry_after is not None:
-        raise HTTPException(
-            status_code=429,
-            detail=RATE_LIMIT_EXCEEDED,
-            headers={"Retry-After": str(retry_after)},
-        )
+        raise RateLimitExceededError(retry_after)
 
     return source_id
