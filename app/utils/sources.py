@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
@@ -8,13 +9,23 @@ from app.async_queries import (
     create_event_source,
     get_event_source,
     get_event_source_stats,
+    get_event_source_traffic,
     list_event_sources,
     update_event_source_api_key,
     update_event_source_status,
 )
 from app.database import ConnectionContext
-from app.err import EVENT_SOURCE_ALREADY_EXISTS, EVENT_SOURCE_NOT_FOUND
-from app.schemas import EventSourceApiKey, EventSourceStats, EventSourceSummary
+from app.err import (
+    EVENT_SOURCE_ALREADY_EXISTS,
+    EVENT_SOURCE_NOT_FOUND,
+    INVALID_TRAFFIC_TIME_RANGE,
+)
+from app.schemas import (
+    EventSourceApiKey,
+    EventSourceStats,
+    EventSourceSummary,
+    EventSourceTraffic,
+)
 
 
 async def create_source(conn: ConnectionContext, name: str) -> EventSourceSummary:
@@ -85,6 +96,55 @@ async def get_source_stats(
             )
 
         return EventSourceStats.model_validate(row, from_attributes=True)
+
+
+async def get_source_traffic(
+    conn: ConnectionContext,
+    source_id: UUID,
+    start_at: datetime,
+    end_at: datetime,
+) -> list[EventSourceTraffic]:
+    try:
+        start_at = start_at.astimezone(UTC)
+        end_at = end_at.astimezone(UTC)
+    except OverflowError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=INVALID_TRAFFIC_TIME_RANGE,
+        ) from error
+
+    if (
+        start_at >= end_at
+        or end_at - start_at > timedelta(hours=24)
+        or start_at.second
+        or start_at.microsecond
+        or end_at.second
+        or end_at.microsecond
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=INVALID_TRAFFIC_TIME_RANGE,
+        )
+
+    async with conn as connection:
+        result = await get_event_source_traffic(
+            connection,
+            source_id=source_id,
+            start_at=start_at,
+            end_at=end_at,
+        )
+
+        rows = list(result.all())
+
+        if not rows:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=EVENT_SOURCE_NOT_FOUND,
+            )
+
+        return [
+            EventSourceTraffic.model_validate(row, from_attributes=True) for row in rows
+        ]
 
 
 async def update_source(
