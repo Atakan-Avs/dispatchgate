@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 
 from app.config import ApiKeySettings, RateLimitSettings
 from app.database import lifespan as database_lifespan
-from app.err import validation_error
+from app.err import AppError, app_error, validation_error
 from app.routers import events, health, sources
 
 
@@ -25,7 +25,10 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
 app = FastAPI(
     title="DispatchGate",
     lifespan=lifespan,
-    exception_handlers={RequestValidationError: validation_error},
+    exception_handlers={
+        AppError: app_error,
+        RequestValidationError: validation_error,
+    },
 )
 app.include_router(health.router)
 app.include_router(events.router)

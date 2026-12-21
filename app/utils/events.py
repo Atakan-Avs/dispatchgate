@@ -3,8 +3,6 @@ from json import dumps
 from typing import Literal
 from uuid import UUID
 
-from fastapi import HTTPException
-
 from app import schemas as schema
 from app.async_queries import (
     get_event_by_id,
@@ -15,10 +13,10 @@ from app.async_queries import (
 )
 from app.database import ConnectionContext
 from app.err import (
-    EVENT_NOT_FOUND,
-    INCOMPLETE_EVENT_CURSOR,
-    WEBHOOK_DELIVERY_NOT_FAILED,
-    WEBHOOK_DELIVERY_NOT_FOUND,
+    EventNotFoundError,
+    IncompleteEventCursorError,
+    WebhookDeliveryNotFailedError,
+    WebhookDeliveryNotFoundError,
 )
 
 
@@ -48,10 +46,7 @@ async def list_events(
     cursor_event_id: UUID | None = None,
 ) -> list[schema.EventSummary]:
     if (cursor_received_at is None) != (cursor_event_id is None):
-        raise HTTPException(
-            status_code=422,
-            detail=INCOMPLETE_EVENT_CURSOR,
-        )
+        raise IncompleteEventCursorError()
 
     async with conn as connection:
         result = await list_recent_events(
@@ -82,10 +77,7 @@ async def get_event(
         row = next(result.all(), None)
 
         if row is None:
-            raise HTTPException(
-                status_code=404,
-                detail=EVENT_NOT_FOUND,
-            )
+            raise EventNotFoundError()
 
         return schema.EventDetail.model_validate(row, from_attributes=True)
 
@@ -99,16 +91,10 @@ async def replay_event(conn: ConnectionContext, event_id: UUID) -> None:
         delivery = next(result.all(), None)
 
         if delivery is None:
-            raise HTTPException(
-                status_code=404,
-                detail=WEBHOOK_DELIVERY_NOT_FOUND,
-            )
+            raise WebhookDeliveryNotFoundError()
 
         if delivery.status != "failed":
-            raise HTTPException(
-                status_code=409,
-                detail=WEBHOOK_DELIVERY_NOT_FAILED,
-            )
+            raise WebhookDeliveryNotFailedError()
 
         result = await replay_webhook_delivery(
             connection,
@@ -116,7 +102,4 @@ async def replay_event(conn: ConnectionContext, event_id: UUID) -> None:
         )
 
         if next(result.all(), None) is None:
-            raise HTTPException(
-                status_code=409,
-                detail=WEBHOOK_DELIVERY_NOT_FAILED,
-            )
+            raise WebhookDeliveryNotFailedError()
