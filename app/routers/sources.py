@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
+from pydantic import AwareDatetime
 
 from app import schemas as schema
 from app.auth import require_management_key
@@ -50,6 +51,22 @@ async def get_source_stats(
     conn: Annotated[ConnectionContext, Depends(get_async_connection)],
 ) -> schema.EventSourceStats:
     return await util.get_source_stats(conn=conn, source_id=source_id)
+
+
+@router.get("/{source_id}/traffic")
+async def get_source_traffic(
+    _key: Annotated[None, Depends(require_management_key)],
+    source_id: UUID,
+    conn: Annotated[ConnectionContext, Depends(get_async_connection)],
+    start_at: AwareDatetime,
+    end_at: AwareDatetime,
+) -> list[schema.EventSourceTraffic]:
+    return await util.get_source_traffic(
+        conn=conn,
+        source_id=source_id,
+        start_at=start_at,
+        end_at=end_at,
+    )
 
 
 @router.patch("/{source_id}")

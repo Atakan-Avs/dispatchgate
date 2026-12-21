@@ -18,6 +18,10 @@ EVENT_SOURCE_NOT_FOUND = "Event source not found."
 INCOMPLETE_EVENT_CURSOR = "Both cursor parameters must be provided together."
 EVENT_NOT_FOUND = "Event not found."
 RATE_LIMIT_EXCEEDED = "Rate limit exceeded."
+INVALID_TRAFFIC_TIME_RANGE = (
+    "Traffic time range must be positive, at most 24 hours, "
+    "and aligned to minute boundaries."
+)
 
 
 async def validation_error(

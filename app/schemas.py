@@ -94,6 +94,11 @@ class EventSourceStats(BaseModel):
     events_without_delivery: int
 
 
+class EventSourceTraffic(BaseModel):
+    minute: AwareDatetime
+    event_count: int
+
+
 class EventSourceApiKey(BaseModel):
     source_id: UUID
     api_key: str
