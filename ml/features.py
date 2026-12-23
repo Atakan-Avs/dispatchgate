@@ -3,6 +3,7 @@ import csv
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from math import sqrt
 from pathlib import Path
 
 
@@ -11,6 +12,7 @@ class TrafficFeatures:
     event_count: int
     rolling_mean_60: float
     traffic_ratio: float
+    traffic_z_score: float
 
 
 def calculate_features(
@@ -20,12 +22,16 @@ def calculate_features(
     if len(history) < 60:
         raise ValueError("At least 60 minutes of history required.")
 
-    rolling_mean = sum(history[-60:]) / 60
+    recent = history[-60:]
+    rolling_mean = sum(recent) / 60
+    variance = sum((value - rolling_mean) ** 2 for value in recent) / 60
+    standard_deviation = sqrt(variance)
 
     return TrafficFeatures(
         event_count=event_count,
         rolling_mean_60=rolling_mean,
         traffic_ratio=(event_count + 1) / (rolling_mean + 1),
+        traffic_z_score=(event_count - rolling_mean) / max(standard_deviation, 1.0),
     )
 
 
@@ -34,11 +40,11 @@ def process_traffic(
     event_count: int,
     histories: dict[str, deque[int]],
 ) -> TrafficFeatures | None:
-    history = histories.setdefault(source_id, deque(maxlen=60))
+    history = histories.setdefault(source_id, deque(maxlen=240))
 
     features = None
 
-    if len(history) == 60:
+    if len(history) == 240:
         features = calculate_features(event_count, list(history))
 
     history.append(event_count)
@@ -76,6 +82,7 @@ def build_features(input_path: Path, output_path: Path) -> None:
                     "event_count",
                     "rolling_mean_60",
                     "traffic_ratio",
+                    "traffic_z_score",
                     "is_anomaly",
                 )
             )
@@ -118,6 +125,7 @@ def build_features(input_path: Path, output_path: Path) -> None:
                         features.event_count,
                         features.rolling_mean_60,
                         features.traffic_ratio,
+                        features.traffic_z_score,
                         is_anomaly,
                     )
                 )

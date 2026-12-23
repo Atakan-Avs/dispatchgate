@@ -95,9 +95,9 @@ def generate_anomalies(rng: Random) -> list[Anomaly]:
     return sorted(anomalies, key=lambda anomaly: anomaly.start_minute)
 
 
-def generate_dataset(output_path: Path) -> None:
-    schedule_rng = Random(SEED)
-    traffic_rng = Random(SEED + 1)
+def generate_dataset(output_path: Path, seed: int = SEED) -> None:
+    schedule_rng = Random(seed)
+    traffic_rng = Random(seed + 1)
 
     with output_path.open("x", encoding="utf-8", newline="") as file:
         writer = csv.writer(file)
@@ -139,10 +139,11 @@ def generate_dataset(output_path: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate synthetic event traffic.")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--seed", type=int, default=SEED)
     args = parser.parse_args()
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    generate_dataset(args.output)
+    generate_dataset(args.output, args.seed)
 
 
 if __name__ == "__main__":

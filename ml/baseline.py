@@ -69,6 +69,7 @@ def load_samples(
             "event_count",
             "rolling_mean_60",
             "traffic_ratio",
+            "traffic_z_score",
             "is_anomaly",
         ]:
             raise ValueError("Invalid feature dataset columns.")

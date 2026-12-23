@@ -17,6 +17,13 @@ dev = [
     "sql-infer (==0.17.5)"
 ]
 
+ml = [
+    "scikit-learn (==1.10.0)"
+]
+
+[tool.poetry.group.ml]
+optional = true
+
 [tool.ruff]
 target-version = "py314"
 
