@@ -9,6 +9,7 @@ from typing import Literal, cast
 from sklearn.ensemble import HistGradientBoostingClassifier  # pyright: ignore[reportMissingTypeStubs]
 
 from ml.baseline import calculate_metrics, get_split
+from ml.model import save_model
 
 
 def load_data(
@@ -237,6 +238,7 @@ def main() -> None:
     )
     parser.add_argument("input_paths", type=Path, nargs="+")
     parser.add_argument("--evaluation-path", type=Path)
+    parser.add_argument("--model-output", type=Path)
     args = parser.parse_args()
 
     input_paths = [path.resolve() for path in args.input_paths]
@@ -296,6 +298,10 @@ def main() -> None:
         test_labels,
         threshold,
     )
+
+    if args.model_output is not None:
+        save_model(model, threshold, args.model_output)
+        print(f"Model saved: {args.model_output}")
 
 
 if __name__ == "__main__":

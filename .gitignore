@@ -16,3 +16,6 @@ __pycache__/
 
 # Generated ML datasets
 ml/data/
+
+# Trained ML models
+ml/models/
