@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 
 const statusLabels = {
-  pending: 'Bekliyor',
-  delivered: 'Teslim edildi',
-  failed: 'Başarısız',
+  pending: 'Pending',
+  delivered: 'Delivered',
+  failed: 'Failed',
 }
 
 type EventSummary = {
@@ -15,7 +15,7 @@ type EventSummary = {
   next_attempt_at: string | null
 }
 
-const dateTime = new Intl.DateTimeFormat('tr-TR', {
+const dateTime = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'short',
   timeStyle: 'medium',
 })
@@ -61,7 +61,7 @@ function EventDashboard({
         })
         if (response.status === 401 || response.status === 403) {
           if (!controller.signal.aborted) {
-            setError('API anahtarı geçersiz veya erişim yetkisi yok.')
+            setError('Invalid API key or insufficient permissions.')
           }
           return
         }
@@ -73,7 +73,7 @@ function EventDashboard({
         if (!controller.signal.aborted) setEvents(rows)
       } catch {
         if (!controller.signal.aborted) {
-          setError('Event’ler yüklenemedi. API bağlantısını kontrol et.')
+          setError('Failed to load events. Check the API connection.')
         }
       }
     }
@@ -84,10 +84,10 @@ function EventDashboard({
 
   return (
     <main>
-      <h1>DispatchGate · Son event’ler</h1>
+      <h1>DispatchGate · Recent events</h1>
 
       <button type="button" onClick={onDisconnect}>
-        Bağlantıyı kes
+        Disconnect
       </button>
 
       <button
@@ -95,43 +95,43 @@ function EventDashboard({
         onClick={refreshEvents}
         disabled={events === null && !error}
       >
-        Yenile
+        Refresh
       </button>
 
       <label>
-        Webhook durumu{' '}
+        Webhook status{' '}
         <select
           value={deliveryStatus}
           onChange={(event) => changeDeliveryStatus(event.currentTarget.value)}
         >
-          <option value="all">Tümü</option>
-          <option value="pending">Bekliyor</option>
-          <option value="delivered">Teslim edildi</option>
-          <option value="failed">Başarısız</option>
+          <option value="all">All</option>
+          <option value="pending">Pending</option>
+          <option value="delivered">Delivered</option>
+          <option value="failed">Failed</option>
         </select>
       </label>
 
       {error && <p role="alert">{error}</p>}
-      {!error && events === null && <p role="status">Event’ler yükleniyor…</p>}
+      {!error && events === null && <p role="status">Loading events…</p>}
 
       {events?.length === 0 && (
         <p>
           {deliveryStatus === 'all'
-            ? 'Henüz event kaydı yok.'
-            : 'Seçili durumda event yok.'}
+            ? 'No events yet.'
+            : 'No events match the selected status.'}
         </p>
       )}
 
       {events && events.length > 0 && (
         <div className="table-wrap">
-          <table aria-label="Son event’ler">
+          <table aria-label="Recent events">
             <thead>
               <tr>
                 <th scope="col">Event</th>
-                <th scope="col">Alınma zamanı</th>
-                <th scope="col">Webhook durumu</th>
-                <th scope="col">Deneme</th>
-                <th scope="col">Sonraki deneme</th>
+                <th scope="col">Received at</th>
+                <th scope="col">Webhook status</th>
+                <th scope="col">Attempts</th>
+                <th scope="col">Next attempt</th>
               </tr>
             </thead>
             <tbody>
@@ -141,7 +141,7 @@ function EventDashboard({
                   <td>{formatTime(event.received_at)}</td>
                   <td data-status={event.delivery_status}>
                     {event.delivery_status === null
-                      ? 'Teslimat kaydı yok'
+                      ? 'No delivery record'
                       : statusLabels[event.delivery_status]}
                   </td>
                   <td>{event.attempt_count ?? '—'}</td>
@@ -196,7 +196,7 @@ export default function App() {
         </label>
 
         <button type="submit" disabled={!draftKey.trim()}>
-          Bağlan
+          Connect
         </button>
       </form>
     </main>
