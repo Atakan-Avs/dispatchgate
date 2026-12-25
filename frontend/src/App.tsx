@@ -83,76 +83,89 @@ function EventDashboard({
   }, [apiKey, deliveryStatus, refreshCount])
 
   return (
-    <main>
-      <h1>DispatchGate · Recent events</h1>
+    <div className="dashboard">
+      <aside className="sidebar">
+        <div className="brand">DispatchGate</div>
+        <nav aria-label="Main navigation">
+          <span className="nav-item" aria-current="page">Events</span>
+        </nav>
+        <button className="disconnect" type="button" onClick={onDisconnect}>
+          Disconnect
+        </button>
+      </aside>
 
-      <button type="button" onClick={onDisconnect}>
-        Disconnect
-      </button>
+      <main className="workspace">
+        <header className="page-header">
+          <h1>Events</h1>
+          <p>Monitor incoming events and webhook deliveries.</p>
+        </header>
 
-      <button
-        type="button"
-        onClick={refreshEvents}
-        disabled={events === null && !error}
-      >
-        Refresh
-      </button>
+        <div className="toolbar">
+          <button
+            type="button"
+            onClick={refreshEvents}
+            disabled={events === null && !error}
+          >
+            Refresh
+          </button>
 
-      <label>
-        Webhook status{' '}
-        <select
-          value={deliveryStatus}
-          onChange={(event) => changeDeliveryStatus(event.currentTarget.value)}
-        >
-          <option value="all">All</option>
-          <option value="pending">Pending</option>
-          <option value="delivered">Delivered</option>
-          <option value="failed">Failed</option>
-        </select>
-      </label>
-
-      {error && <p role="alert">{error}</p>}
-      {!error && events === null && <p role="status">Loading events…</p>}
-
-      {events?.length === 0 && (
-        <p>
-          {deliveryStatus === 'all'
-            ? 'No events yet.'
-            : 'No events match the selected status.'}
-        </p>
-      )}
-
-      {events && events.length > 0 && (
-        <div className="table-wrap">
-          <table aria-label="Recent events">
-            <thead>
-              <tr>
-                <th scope="col">Event</th>
-                <th scope="col">Received at</th>
-                <th scope="col">Webhook status</th>
-                <th scope="col">Attempts</th>
-                <th scope="col">Next attempt</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.map((event) => (
-                <tr key={event.event_id}>
-                  <td>{event.event_type}</td>
-                  <td>{formatTime(event.received_at)}</td>
-                  <td data-status={event.delivery_status}>
-                    {event.delivery_status === null
-                      ? 'No delivery record'
-                      : statusLabels[event.delivery_status]}
-                  </td>
-                  <td>{event.attempt_count ?? '—'}</td>
-                  <td>{formatTime(event.next_attempt_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <label>
+            Webhook status{' '}
+            <select
+              value={deliveryStatus}
+              onChange={(event) => changeDeliveryStatus(event.currentTarget.value)}
+            >
+              <option value="all">All</option>
+              <option value="pending">Pending</option>
+              <option value="delivered">Delivered</option>
+              <option value="failed">Failed</option>
+            </select>
+          </label>
         </div>
-      )}
-    </main>
+
+        {error && <p role="alert">{error}</p>}
+        {!error && events === null && <p role="status">Loading events…</p>}
+
+        {events?.length === 0 && (
+          <p>
+            {deliveryStatus === 'all'
+              ? 'No events yet.'
+              : 'No events match the selected status.'}
+          </p>
+        )}
+
+        {events && events.length > 0 && (
+          <div className="table-wrap">
+            <table aria-label="Recent events">
+              <thead>
+                <tr>
+                  <th scope="col">Event</th>
+                  <th scope="col">Received at</th>
+                  <th scope="col">Webhook status</th>
+                  <th scope="col">Attempts</th>
+                  <th scope="col">Next attempt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((event) => (
+                  <tr key={event.event_id}>
+                    <td>{event.event_type}</td>
+                    <td>{formatTime(event.received_at)}</td>
+                    <td data-status={event.delivery_status}>
+                      {event.delivery_status === null
+                        ? 'No delivery record'
+                        : statusLabels[event.delivery_status]}
+                    </td>
+                    <td>{event.attempt_count ?? '—'}</td>
+                    <td>{formatTime(event.next_attempt_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </main>
+    </div>
   )
 }
 
@@ -171,8 +184,9 @@ export default function App() {
   }
 
   return (
-    <main>
+    <main className="login">
       <h1>DispatchGate</h1>
+      <p>Enter your management API key to continue.</p>
 
       <form
         onSubmit={(event) => {
