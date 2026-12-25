@@ -1,4 +1,5 @@
 import pickle
+from hashlib import sha256
 from importlib.metadata import version
 from math import isfinite
 from pathlib import Path
@@ -61,10 +62,11 @@ def save_model(
 
 def load_model(
     input_path: Path,
-) -> tuple[HistGradientBoostingClassifier, float]:
+) -> tuple[HistGradientBoostingClassifier, float, str]:
     """Load a trusted, locally generated model file."""
-    with input_path.open("rb") as file:
-        data: object = pickle.load(file)
+    content = input_path.read_bytes()
+    model_hash = sha256(content).hexdigest()
+    data: object = pickle.loads(content)
 
     if not isinstance(data, dict):
         raise ValueError("Invalid model artifact.")
@@ -91,4 +93,4 @@ def load_model(
 
     validate_model(model)
 
-    return model, threshold
+    return model, threshold, model_hash

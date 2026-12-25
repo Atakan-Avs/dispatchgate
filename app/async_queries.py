@@ -426,6 +426,57 @@ from new_event;
 
 
 @dataclass
+class InsertEventSourceAnalysisOutput:
+    source_id: Any | None
+
+
+async def insert_event_source_analysis(
+    conn: AsyncConnection,
+    *,
+    source_id: Any | None,
+    minute: datetime | None,
+    event_count: int | None,
+    score: float | None,
+    threshold: float | None,
+    is_anomaly: bool | None,
+    model_hash: str | None,
+) -> DbOutput[InsertEventSourceAnalysisOutput]:
+    result = await conn.execute(
+        text("""insert into event_source_analyses (
+    source_id,
+    minute,
+    event_count,
+    score,
+    threshold,
+    is_anomaly,
+    model_hash
+)
+values (
+    :source_id,
+    :minute,
+    :event_count,
+    :score,
+    :threshold,
+    :is_anomaly,
+    :model_hash
+)
+on conflict (source_id, minute) do nothing
+returning source_id;
+"""),
+        {
+            "source_id": source_id,
+            "minute": minute,
+            "event_count": event_count,
+            "score": score,
+            "threshold": threshold,
+            "is_anomaly": is_anomaly,
+            "model_hash": model_hash,
+        },
+    )
+    return DbOutput(InsertEventSourceAnalysisOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class ListEventSourcesOutput:
     source_id: Any | None
     name: str | None

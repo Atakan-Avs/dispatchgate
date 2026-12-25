@@ -7,6 +7,7 @@ from uuid import UUID
 from sklearn.ensemble import HistGradientBoostingClassifier  # pyright: ignore[reportMissingTypeStubs]
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.async_queries import insert_event_source_analysis
 from app.database import create_database_engine
 from app.utils.sources import get_source, get_source_traffic, list_sources
 from ml.features import calculate_features
@@ -21,7 +22,7 @@ async def analyze_source(
     source_id: UUID,
     *,
     end_at: datetime | None = None,
-) -> tuple[datetime, float, bool] | None:
+) -> tuple[datetime, int, float, bool] | None:
     if end_at is None:
         end_at = datetime.now(UTC).replace(second=0, microsecond=0)
     minute = end_at - timedelta(minutes=1)
@@ -53,13 +54,14 @@ async def analyze_source(
     features = calculate_features(traffic[-1].event_count, history)
     score, is_anomaly = predict_anomaly(model, threshold, features)
 
-    return minute, score, is_anomaly
+    return minute, features.event_count, score, is_anomaly
 
 
 async def analyze_sources(
     engine: AsyncEngine,
     model: HistGradientBoostingClassifier,
     threshold: float,
+    model_hash: str,
     end_at: datetime,
 ) -> None:
     limit = 100
@@ -83,7 +85,24 @@ async def analyze_sources(
             if result is None:
                 continue
 
-            minute, score, is_anomaly = result
+            minute, event_count, score, is_anomaly = result
+
+            async with engine.begin() as connection:
+                inserted = await insert_event_source_analysis(
+                    connection,
+                    source_id=source.source_id,
+                    minute=minute,
+                    event_count=event_count,
+                    score=score,
+                    threshold=threshold,
+                    is_anomaly=is_anomaly,
+                    model_hash=model_hash,
+                )
+                created = next(inserted.all(), None) is not None
+
+            if not created:
+                continue
+
             print(
                 f"Source: {source.source_id} | "
                 f"Minute: {minute.isoformat()} | "
@@ -99,7 +118,7 @@ async def analyze_sources(
 
 
 async def run_worker(model_path: Path, *, watch: bool = False) -> None:
-    model, threshold = load_model(model_path)
+    model, threshold, model_hash = load_model(model_path)
     engine = create_database_engine()
     last_end_at: datetime | None = None
 
@@ -109,7 +128,7 @@ async def run_worker(model_path: Path, *, watch: bool = False) -> None:
             end_at = now.replace(second=0, microsecond=0)
 
             if last_end_at is None or end_at > last_end_at:
-                await analyze_sources(engine, model, threshold, end_at)
+                await analyze_sources(engine, model, threshold, model_hash, end_at)
                 last_end_at = end_at
 
             if not watch:
