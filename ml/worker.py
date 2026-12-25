@@ -56,45 +56,69 @@ async def analyze_source(
     return minute, score, is_anomaly
 
 
-async def run_worker(model_path: Path) -> None:
+async def analyze_sources(
+    engine: AsyncEngine,
+    model: HistGradientBoostingClassifier,
+    threshold: float,
+    end_at: datetime,
+) -> None:
+    limit = 100
+    offset = 0
+
+    while True:
+        sources = await list_sources(engine.connect(), limit, offset)
+
+        for source in sources:
+            if not source.is_active:
+                continue
+
+            result = await analyze_source(
+                engine,
+                model,
+                threshold,
+                source.source_id,
+                end_at=end_at,
+            )
+
+            if result is None:
+                continue
+
+            minute, score, is_anomaly = result
+            print(
+                f"Source: {source.source_id} | "
+                f"Minute: {minute.isoformat()} | "
+                f"Score: {score:.6f} | "
+                f"Anomaly: {is_anomaly}",
+                flush=True,
+            )
+
+        if len(sources) < limit:
+            break
+
+        offset += limit
+
+
+async def run_worker(model_path: Path, *, watch: bool = False) -> None:
     model, threshold = load_model(model_path)
     engine = create_database_engine()
-    end_at = datetime.now(UTC).replace(second=0, microsecond=0)
+    last_end_at: datetime | None = None
 
     try:
-        limit = 100
-        offset = 0
-
         while True:
-            sources = await list_sources(engine.connect(), limit, offset)
+            now = datetime.now(UTC)
+            end_at = now.replace(second=0, microsecond=0)
 
-            for source in sources:
-                if not source.is_active:
-                    continue
+            if last_end_at is None or end_at > last_end_at:
+                await analyze_sources(engine, model, threshold, end_at)
+                last_end_at = end_at
 
-                result = await analyze_source(
-                    engine,
-                    model,
-                    threshold,
-                    source.source_id,
-                    end_at=end_at,
-                )
+            if not watch:
+                return
 
-                if result is None:
-                    continue
-
-                minute, score, is_anomaly = result
-                print(
-                    f"Source: {source.source_id} | "
-                    f"Minute: {minute.isoformat()} | "
-                    f"Score: {score:.6f} | "
-                    f"Anomaly: {is_anomaly}"
-                )
-
-            if len(sources) < limit:
-                break
-
-            offset += limit
+            now = datetime.now(UTC)
+            next_run = end_at + timedelta(minutes=1)
+            delay = (next_run - now).total_seconds()
+            await asyncio.sleep(max(0.0, delay))
     finally:
         await engine.dispose()
 
@@ -102,10 +126,13 @@ async def run_worker(model_path: Path) -> None:
 def main() -> None:
     parser = ArgumentParser(description="Analyze DispatchGate source traffic.")
     parser.add_argument("model_path", type=Path)
+    parser.add_argument(
+        "--watch", action="store_true", help="Analyze traffic every minute."
+    )
     args = parser.parse_args()
 
     try:
-        asyncio.run(run_worker(args.model_path))
+        asyncio.run(run_worker(args.model_path, watch=args.watch))
     except KeyboardInterrupt:
         raise SystemExit(130) from None
 
