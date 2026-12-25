@@ -27,6 +27,12 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
   const [analysisError, setAnalysisError] = useState<string | null>(null)
   const [status, setStatus] = useState('all')
   const [refreshCount, setRefreshCount] = useState(0)
+  const [pageSize, setPageSize] = useState(25)
+  const [cursors, setCursors] = useState<(string | null)[]>([null])
+  const [hasNextPage, setHasNextPage] = useState(false)
+
+  const page = cursors.length
+  const cursor = cursors[page - 1]
 
   useEffect(() => {
     const controller = new AbortController()
@@ -88,7 +94,13 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
     if (!sources || !sourceId) return
 
     const controller = new AbortController()
-    const params = new URLSearchParams({ limit: '25' })
+    const params = new URLSearchParams({
+      limit: String(pageSize + 1),
+    })
+
+    if (cursor) {
+      params.set('cursor_minute', cursor)
+    }
 
     if (status !== 'all') {
       params.set('is_anomaly', status === 'anomaly' ? 'true' : 'false')
@@ -119,7 +131,8 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
         const rows: SourceAnalysis[] = await response.json()
 
         if (!controller.signal.aborted) {
-          setAnalyses(rows)
+          setHasNextPage(rows.length > pageSize)
+          setAnalyses(rows.slice(0, pageSize))
         }
       } catch {
         if (!controller.signal.aborted) {
@@ -130,26 +143,61 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
 
     void loadAnalyses()
     return () => controller.abort()
-  }, [apiKey, sources, sourceId, status, refreshCount])
+  }, [apiKey, sources, sourceId, status, refreshCount, pageSize, cursor])
+
+  function resetPagination() {
+    setCursors([null])
+    setAnalyses(null)
+    setAnalysisError(null)
+    setHasNextPage(false)
+  }
 
   function refresh() {
     setSources(null)
-    setAnalyses(null)
     setSourceError(null)
-    setAnalysisError(null)
+    resetPagination()
     setRefreshCount((count) => count + 1)
   }
 
   function changeSource(nextSourceId: string) {
+    if (nextSourceId === sourceId) return
+
     setSourceId(nextSourceId)
-    setAnalyses(null)
-    setAnalysisError(null)
+    resetPagination()
   }
 
   function changeStatus(nextStatus: string) {
+    if (nextStatus === status) return
+
     setStatus(nextStatus)
+    resetPagination()
+  }
+
+  function changePageSize(nextPageSize: number) {
+    if (nextPageSize === pageSize) return
+
+    setPageSize(nextPageSize)
+    resetPagination()
+  }
+
+  function previousPage() {
+    if (page === 1 || (analyses === null && !analysisError)) return
+
     setAnalyses(null)
     setAnalysisError(null)
+    setHasNextPage(false)
+    setCursors((current) => current.slice(0, -1))
+  }
+
+  function nextPage() {
+    if (!hasNextPage || !analyses?.length) return
+
+    const lastAnalysis = analyses[analyses.length - 1]
+
+    setAnalyses(null)
+    setAnalysisError(null)
+    setHasNextPage(false)
+    setCursors((current) => [...current, lastAnalysis.minute])
   }
 
   return (
@@ -159,15 +207,7 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
         <p>Monitor event traffic and detected anomalies.</p>
       </header>
 
-      <div className="toolbar">
-        <button
-          type="button"
-          onClick={refresh}
-          disabled={sources === null && !sourceError}
-        >
-          Refresh
-        </button>
-
+      <div className="toolbar analysis-toolbar">
         <label>
           Source
           <select
@@ -196,6 +236,15 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
             <option value="anomaly">Anomaly</option>
           </select>
         </label>
+
+        <button
+          className="analysis-refresh"
+          type="button"
+          onClick={refresh}
+          disabled={sources === null && !sourceError}
+        >
+          Refresh
+        </button>
       </div>
 
       {sourceError && <p role="alert">{sourceError}</p>}
@@ -204,51 +253,118 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
       )}
       {sources?.length === 0 && <p>No sources available.</p>}
 
-      {analysisError && <p role="alert">{analysisError}</p>}
-      {sourceId && sources && !analysisError && analyses === null && (
-        <p role="status">Loading analyses…</p>
-      )}
+      {sources && sourceId && (
+        <section className="analysis-panel" aria-labelledby="analysis-history">
+          <header className="analysis-panel-header">
+            <h2 id="analysis-history">Analysis history</h2>
+            <p>Historical analysis results for the selected source.</p>
+          </header>
 
-      {analyses?.length === 0 && (
-        <p>
-          {status === 'all'
-            ? 'No analyses available for this source.'
-            : 'No analyses match the selected status.'}
-        </p>
-      )}
+          {analysisError && (
+            <div className="analysis-message">
+              <p role="alert">{analysisError}</p>
+            </div>
+          )}
 
-      {analyses && analyses.length > 0 && (
-        <>
-          <div className="table-wrap">
-            <table aria-label="Source analyses">
-              <thead>
-                <tr>
-                  <th scope="col">Minute</th>
-                  <th scope="col">Events</th>
-                  <th scope="col">Score</th>
-                  <th scope="col">Threshold</th>
-                  <th scope="col">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {analyses.map((analysis) => (
-                  <tr key={analysis.minute}>
-                    <td>{dateTime.format(new Date(analysis.minute))}</td>
-                    <td>{analysis.event_count}</td>
-                    <td>{analysis.score.toFixed(4)}</td>
-                    <td>{analysis.threshold.toFixed(4)}</td>
-                    <td data-status={analysis.is_anomaly ? 'anomaly' : 'normal'}>
-                      {analysis.is_anomaly ? 'Anomaly' : 'Normal'}
-                    </td>
+          {!analysisError && analyses === null && (
+            <p className="analysis-message" role="status">
+              Loading analyses…
+            </p>
+          )}
+
+          {analyses?.length === 0 && (
+            <p className="analysis-message">
+              {page > 1
+                ? 'No analyses available on this page.'
+                : status === 'all'
+                  ? 'No analyses available for this source.'
+                  : 'No analyses match the selected status.'}
+            </p>
+          )}
+
+          {analyses && analyses.length > 0 && (
+            <div className="analysis-table">
+              <table aria-label="Source analyses">
+                <thead>
+                  <tr>
+                    <th scope="col">Minute</th>
+                    <th scope="col">Events</th>
+                    <th scope="col">Score</th>
+                    <th scope="col">Threshold</th>
+                    <th scope="col">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="table-summary">
-            Showing {analyses.length} most recent matching analyses.
-          </p>
-        </>
+                </thead>
+                <tbody>
+                  {analyses.map((analysis) => (
+                    <tr key={analysis.minute}>
+                      <td>{dateTime.format(new Date(analysis.minute))}</td>
+                      <td>{analysis.event_count}</td>
+                      <td>{analysis.score.toFixed(4)}</td>
+                      <td>{analysis.threshold.toFixed(4)}</td>
+                      <td>
+                        <span
+                          className="analysis-status"
+                          data-status={analysis.is_anomaly ? 'anomaly' : 'normal'}
+                        >
+                          {analysis.is_anomaly ? 'Anomaly' : 'Normal'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <footer className="analysis-pagination">
+            <span className="pagination-summary" aria-live="polite">
+              {analysisError
+                ? 'Unable to load records'
+                : analyses === null
+                  ? 'Loading records…'
+                  : analyses.length === 0
+                    ? 'No records'
+                    : `Showing ${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + analyses.length}`}
+            </span>
+
+            <div className="pagination-controls">
+              <label>
+                Rows per page
+                <select
+                  value={pageSize}
+                  onChange={(event) =>
+                    changePageSize(Number(event.currentTarget.value))
+                  }
+                >
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </select>
+              </label>
+
+              <nav className="pagination-navigation" aria-label="Analysis pagination">
+                <button
+                  type="button"
+                  onClick={previousPage}
+                  disabled={page === 1 || (analyses === null && !analysisError)}
+                >
+                  Previous
+                </button>
+
+                <span className="pagination-page" aria-current="page">
+                  Page {page}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={nextPage}
+                  disabled={!hasNextPage || !analyses?.length}
+                >
+                  Next
+                </button>
+              </nav>
+            </div>
+          </footer>
+        </section>
       )}
     </>
   )
