@@ -1,11 +1,16 @@
+import asyncio
+from argparse import ArgumentParser
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID
 
 from sklearn.ensemble import HistGradientBoostingClassifier  # pyright: ignore[reportMissingTypeStubs]
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.utils.sources import get_source, get_source_traffic
+from app.database import create_database_engine
+from app.utils.sources import get_source, get_source_traffic, list_sources
 from ml.features import calculate_features
+from ml.model import load_model
 from ml.predict import predict_anomaly
 
 
@@ -14,8 +19,11 @@ async def analyze_source(
     model: HistGradientBoostingClassifier,
     threshold: float,
     source_id: UUID,
+    *,
+    end_at: datetime | None = None,
 ) -> tuple[datetime, float, bool] | None:
-    end_at = datetime.now(UTC).replace(second=0, microsecond=0)
+    if end_at is None:
+        end_at = datetime.now(UTC).replace(second=0, microsecond=0)
     minute = end_at - timedelta(minutes=1)
     start_at = minute - timedelta(minutes=240)
 
@@ -46,3 +54,61 @@ async def analyze_source(
     score, is_anomaly = predict_anomaly(model, threshold, features)
 
     return minute, score, is_anomaly
+
+
+async def run_worker(model_path: Path) -> None:
+    model, threshold = load_model(model_path)
+    engine = create_database_engine()
+    end_at = datetime.now(UTC).replace(second=0, microsecond=0)
+
+    try:
+        limit = 100
+        offset = 0
+
+        while True:
+            sources = await list_sources(engine.connect(), limit, offset)
+
+            for source in sources:
+                if not source.is_active:
+                    continue
+
+                result = await analyze_source(
+                    engine,
+                    model,
+                    threshold,
+                    source.source_id,
+                    end_at=end_at,
+                )
+
+                if result is None:
+                    continue
+
+                minute, score, is_anomaly = result
+                print(
+                    f"Source: {source.source_id} | "
+                    f"Minute: {minute.isoformat()} | "
+                    f"Score: {score:.6f} | "
+                    f"Anomaly: {is_anomaly}"
+                )
+
+            if len(sources) < limit:
+                break
+
+            offset += limit
+    finally:
+        await engine.dispose()
+
+
+def main() -> None:
+    parser = ArgumentParser(description="Analyze DispatchGate source traffic.")
+    parser.add_argument("model_path", type=Path)
+    args = parser.parse_args()
+
+    try:
+        asyncio.run(run_worker(args.model_path))
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
+
+
+if __name__ == "__main__":
+    main()
