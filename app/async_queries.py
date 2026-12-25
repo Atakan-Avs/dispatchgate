@@ -268,6 +268,54 @@ group by source.source_id;
 
 
 @dataclass
+class GetEventSourceTimelineOutput:
+    minute: datetime | None
+    event_count: int | None
+    analyzed_event_count: int | None
+    is_anomaly: bool | None
+
+
+async def get_event_source_timeline(
+    conn: AsyncConnection,
+    *,
+    start_at: datetime | None,
+    end_at: datetime | None,
+    source_id: Any | None,
+) -> DbOutput[GetEventSourceTimelineOutput]:
+    result = await conn.execute(
+        text("""select
+    minutes.minute,
+    coalesce(traffic.event_count, 0) as event_count,
+    analysis.event_count as analyzed_event_count,
+    analysis.is_anomaly
+from event_sources as source
+cross join generate_series(
+    cast(:start_at as timestamptz),
+    cast(:end_at as timestamptz) - interval '1 minute',
+    interval '1 minute'
+) as minutes(minute)
+left join (
+    select
+        date_trunc('minute', received_at, 'UTC') as minute,
+        count(*) as event_count
+    from events
+    where source_id = :source_id
+    and received_at >= :start_at
+    and received_at < :end_at
+    group by 1
+) as traffic on traffic.minute = minutes.minute
+left join event_source_analyses as analysis
+    on analysis.source_id = source.source_id
+    and analysis.minute = minutes.minute
+where source.source_id = :source_id
+order by minutes.minute;
+"""),
+        {"start_at": start_at, "end_at": end_at, "source_id": source_id},
+    )
+    return DbOutput(GetEventSourceTimelineOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class GetEventSourceTrafficOutput:
     minute: datetime | None
     event_count: int | None

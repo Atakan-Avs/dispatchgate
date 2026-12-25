@@ -69,6 +69,22 @@ async def get_source_traffic(
     )
 
 
+@router.get("/{source_id}/timeline")
+async def get_source_timeline(
+    _key: Annotated[None, Depends(require_management_key)],
+    source_id: UUID,
+    conn: Annotated[ConnectionContext, Depends(get_async_connection)],
+    start_at: AwareDatetime,
+    end_at: AwareDatetime,
+) -> list[schema.EventSourceTimeline]:
+    return await util.get_source_timeline(
+        conn=conn,
+        source_id=source_id,
+        start_at=start_at,
+        end_at=end_at,
+    )
+
+
 @router.get("/{source_id}/analyses")
 async def list_source_analyses(
     _key: Annotated[None, Depends(require_management_key)],

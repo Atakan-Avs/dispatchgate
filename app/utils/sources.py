@@ -7,6 +7,7 @@ from app.async_queries import (
     create_event_source,
     get_event_source,
     get_event_source_stats,
+    get_event_source_timeline,
     get_event_source_traffic,
     list_event_source_analyses,
     list_event_sources,
@@ -24,6 +25,7 @@ from app.schemas import (
     EventSourceApiKey,
     EventSourceStats,
     EventSourceSummary,
+    EventSourceTimeline,
     EventSourceTraffic,
 )
 
@@ -126,6 +128,47 @@ async def get_source_traffic(
 
         return [
             EventSourceTraffic.model_validate(row, from_attributes=True) for row in rows
+        ]
+
+
+async def get_source_timeline(
+    conn: ConnectionContext,
+    source_id: UUID,
+    start_at: datetime,
+    end_at: datetime,
+) -> list[EventSourceTimeline]:
+    try:
+        start_at = start_at.astimezone(UTC)
+        end_at = end_at.astimezone(UTC)
+    except OverflowError as error:
+        raise InvalidTrafficTimeRangeError() from error
+
+    if (
+        start_at >= end_at
+        or end_at - start_at > timedelta(hours=24)
+        or start_at.second
+        or start_at.microsecond
+        or end_at.second
+        or end_at.microsecond
+    ):
+        raise InvalidTrafficTimeRangeError()
+
+    async with conn as connection:
+        result = await get_event_source_timeline(
+            connection,
+            source_id=source_id,
+            start_at=start_at,
+            end_at=end_at,
+        )
+
+        rows = list(result.all())
+
+        if not rows:
+            raise EventSourceNotFoundError()
+
+        return [
+            EventSourceTimeline.model_validate(row, from_attributes=True)
+            for row in rows
         ]
 
 
