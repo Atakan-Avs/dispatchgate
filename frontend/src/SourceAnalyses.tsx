@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import SourceTimeline from './SourceTimeline'
 
 type EventSource = {
   source_id: string
@@ -27,6 +28,7 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
   const [analysisError, setAnalysisError] = useState<string | null>(null)
   const [status, setStatus] = useState('all')
   const [refreshCount, setRefreshCount] = useState(0)
+  const [timelineHours, setTimelineHours] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const [cursors, setCursors] = useState<(string | null)[]>([null])
   const [hasNextPage, setHasNextPage] = useState(false)
@@ -252,6 +254,17 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
         <p role="status">Loading sources…</p>
       )}
       {sources?.length === 0 && <p>No sources available.</p>}
+
+      {sources && sourceId && (
+        <SourceTimeline
+          key={`${sourceId}:${timelineHours}:${refreshCount}`}
+          apiKey={apiKey}
+          sourceId={sourceId}
+          refreshCount={refreshCount}
+          hours={timelineHours}
+          onHoursChange={setTimelineHours}
+        />
+      )}
 
       {sources && sourceId && (
         <section className="analysis-panel" aria-labelledby="analysis-history">
