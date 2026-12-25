@@ -8,6 +8,7 @@ from app.async_queries import (
     get_event_source,
     get_event_source_stats,
     get_event_source_traffic,
+    list_event_source_analyses,
     list_event_sources,
     update_event_source_api_key,
     update_event_source_status,
@@ -19,6 +20,7 @@ from app.err import (
     InvalidTrafficTimeRangeError,
 )
 from app.schemas import (
+    EventSourceAnalysis,
     EventSourceApiKey,
     EventSourceStats,
     EventSourceSummary,
@@ -124,6 +126,36 @@ async def get_source_traffic(
 
         return [
             EventSourceTraffic.model_validate(row, from_attributes=True) for row in rows
+        ]
+
+
+async def list_source_analyses(
+    conn: ConnectionContext,
+    source_id: UUID,
+    limit: int,
+    cursor_minute: datetime | None,
+    is_anomaly: bool | None,
+) -> list[EventSourceAnalysis]:
+    async with conn as connection:
+        source = await get_event_source(
+            connection,
+            source_id=source_id,
+        )
+
+        if next(source.all(), None) is None:
+            raise EventSourceNotFoundError()
+
+        result = await list_event_source_analyses(
+            connection,
+            source_id=source_id,
+            limit=limit,
+            cursor_minute=cursor_minute,
+            is_anomaly=is_anomaly,
+        )
+
+        return [
+            EventSourceAnalysis.model_validate(row, from_attributes=True)
+            for row in result.all()
         ]
 
 

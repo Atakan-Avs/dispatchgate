@@ -69,6 +69,24 @@ async def get_source_traffic(
     )
 
 
+@router.get("/{source_id}/analyses")
+async def list_source_analyses(
+    _key: Annotated[None, Depends(require_management_key)],
+    source_id: UUID,
+    conn: Annotated[ConnectionContext, Depends(get_async_connection)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    cursor_minute: Annotated[AwareDatetime | None, Query()] = None,
+    is_anomaly: Annotated[bool | None, Query()] = None,
+) -> list[schema.EventSourceAnalysis]:
+    return await util.list_source_analyses(
+        conn=conn,
+        source_id=source_id,
+        limit=limit,
+        cursor_minute=cursor_minute,
+        is_anomaly=is_anomaly,
+    )
+
+
 @router.patch("/{source_id}")
 async def update_source(
     _key: Annotated[None, Depends(require_management_key)],
