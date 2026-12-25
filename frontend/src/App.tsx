@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import SourceAnalyses from './SourceAnalyses'
 
 const statusLabels = {
   pending: 'Pending',
@@ -24,13 +25,7 @@ function formatTime(value: string | null) {
   return value === null ? '—' : dateTime.format(new Date(value))
 }
 
-function EventDashboard({
-  apiKey,
-  onDisconnect,
-}: {
-  apiKey: string
-  onDisconnect: () => void
-}) {
+function EventDashboard({ apiKey }: { apiKey: string }) {
   const [events, setEvents] = useState<EventSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [refreshCount, setRefreshCount] = useState(0)
@@ -83,92 +78,126 @@ function EventDashboard({
   }, [apiKey, deliveryStatus, refreshCount])
 
   return (
+    <>
+      <header className="page-header">
+        <h1>Events</h1>
+        <p>Monitor incoming events and webhook deliveries.</p>
+      </header>
+
+      <div className="toolbar">
+        <button
+          type="button"
+          onClick={refreshEvents}
+          disabled={events === null && !error}
+        >
+          Refresh
+        </button>
+
+        <label>
+          Webhook status{' '}
+          <select
+            value={deliveryStatus}
+            onChange={(event) => changeDeliveryStatus(event.currentTarget.value)}
+          >
+            <option value="all">All</option>
+            <option value="pending">Pending</option>
+            <option value="delivered">Delivered</option>
+            <option value="failed">Failed</option>
+          </select>
+        </label>
+      </div>
+
+      {error && <p role="alert">{error}</p>}
+      {!error && events === null && <p role="status">Loading events…</p>}
+
+      {events?.length === 0 && (
+        <p>
+          {deliveryStatus === 'all'
+            ? 'No events yet.'
+            : 'No events match the selected status.'}
+        </p>
+      )}
+
+      {events && events.length > 0 && (
+        <div className="table-wrap">
+          <table aria-label="Recent events">
+            <thead>
+              <tr>
+                <th scope="col">Event</th>
+                <th scope="col">Received at</th>
+                <th scope="col">Webhook status</th>
+                <th scope="col">Attempts</th>
+                <th scope="col">Next attempt</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((event) => (
+                <tr key={event.event_id}>
+                  <td>{event.event_type}</td>
+                  <td>{formatTime(event.received_at)}</td>
+                  <td data-status={event.delivery_status}>
+                    {event.delivery_status === null
+                      ? 'No delivery record'
+                      : statusLabels[event.delivery_status]}
+                  </td>
+                  <td>{event.attempt_count ?? '—'}</td>
+                  <td>{formatTime(event.next_attempt_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Dashboard({
+  apiKey,
+  onDisconnect,
+}: {
+  apiKey: string
+  onDisconnect: () => void
+}) {
+  const [page, setPage] = useState<'events' | 'analyses'>('events')
+
+  return (
     <div className="dashboard">
       <aside className="sidebar">
         <div className="brand">DispatchGate</div>
+
         <nav aria-label="Main navigation">
-          <span className="nav-item" aria-current="page">Events</span>
+          <button
+            className="nav-item"
+            type="button"
+            aria-current={page === 'events' ? 'page' : undefined}
+            onClick={() => setPage('events')}
+          >
+            Events
+          </button>
+          <button
+            className="nav-item"
+            type="button"
+            aria-current={page === 'analyses' ? 'page' : undefined}
+            onClick={() => setPage('analyses')}
+          >
+            Analyses
+          </button>
         </nav>
+
         <button className="disconnect" type="button" onClick={onDisconnect}>
           Disconnect
         </button>
       </aside>
 
       <main className="workspace">
-        <header className="page-header">
-          <h1>Events</h1>
-          <p>Monitor incoming events and webhook deliveries.</p>
-        </header>
-
-        <div className="toolbar">
-          <button
-            type="button"
-            onClick={refreshEvents}
-            disabled={events === null && !error}
-          >
-            Refresh
-          </button>
-
-          <label>
-            Webhook status{' '}
-            <select
-              value={deliveryStatus}
-              onChange={(event) => changeDeliveryStatus(event.currentTarget.value)}
-            >
-              <option value="all">All</option>
-              <option value="pending">Pending</option>
-              <option value="delivered">Delivered</option>
-              <option value="failed">Failed</option>
-            </select>
-          </label>
-        </div>
-
-        {error && <p role="alert">{error}</p>}
-        {!error && events === null && <p role="status">Loading events…</p>}
-
-        {events?.length === 0 && (
-          <p>
-            {deliveryStatus === 'all'
-              ? 'No events yet.'
-              : 'No events match the selected status.'}
-          </p>
-        )}
-
-        {events && events.length > 0 && (
-          <div className="table-wrap">
-            <table aria-label="Recent events">
-              <thead>
-                <tr>
-                  <th scope="col">Event</th>
-                  <th scope="col">Received at</th>
-                  <th scope="col">Webhook status</th>
-                  <th scope="col">Attempts</th>
-                  <th scope="col">Next attempt</th>
-                </tr>
-              </thead>
-              <tbody>
-                {events.map((event) => (
-                  <tr key={event.event_id}>
-                    <td>{event.event_type}</td>
-                    <td>{formatTime(event.received_at)}</td>
-                    <td data-status={event.delivery_status}>
-                      {event.delivery_status === null
-                        ? 'No delivery record'
-                        : statusLabels[event.delivery_status]}
-                    </td>
-                    <td>{event.attempt_count ?? '—'}</td>
-                    <td>{formatTime(event.next_attempt_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {page === 'events'
+          ? <EventDashboard apiKey={apiKey} />
+          : <SourceAnalyses apiKey={apiKey} />}
       </main>
     </div>
   )
 }
-
 
 export default function App() {
   const [apiKey, setApiKey] = useState('')
@@ -176,7 +205,7 @@ export default function App() {
 
   if (apiKey) {
     return (
-      <EventDashboard
+      <Dashboard
         apiKey={apiKey}
         onDisconnect={() => setApiKey('')}
       />
