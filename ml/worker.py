@@ -7,7 +7,10 @@ from uuid import UUID
 from sklearn.ensemble import HistGradientBoostingClassifier  # pyright: ignore[reportMissingTypeStubs]
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.async_queries import insert_event_source_analysis
+from app.async_queries import (
+    insert_event_source_analysis,
+    list_missing_source_analysis_minutes,
+)
 from app.database import create_database_engine
 from app.utils.sources import get_source, get_source_traffic, list_sources
 from ml.features import calculate_features
@@ -74,42 +77,55 @@ async def analyze_sources(
             if not source.is_active:
                 continue
 
-            result = await analyze_source(
-                engine,
-                model,
-                threshold,
-                source.source_id,
-                end_at=end_at,
-            )
-
-            if result is None:
-                continue
-
-            minute, event_count, score, is_anomaly = result
-
-            async with engine.begin() as connection:
-                inserted = await insert_event_source_analysis(
+            async with engine.connect() as connection:
+                result = await list_missing_source_analysis_minutes(
                     connection,
                     source_id=source.source_id,
-                    minute=minute,
-                    event_count=event_count,
-                    score=score,
-                    threshold=threshold,
-                    is_anomaly=is_anomaly,
-                    model_hash=model_hash,
+                    start_at=end_at - timedelta(minutes=15),
+                    end_at=end_at,
                 )
-                created = next(inserted.all(), None) is not None
+                missing_minutes = [row.minute for row in result.all()]
 
-            if not created:
-                continue
+            for missing_minute in missing_minutes:
+                if missing_minute is None:
+                    raise ValueError("Invalid analysis minute.")
 
-            print(
-                f"Source: {source.source_id} | "
-                f"Minute: {minute.isoformat()} | "
-                f"Score: {score:.6f} | "
-                f"Anomaly: {is_anomaly}",
-                flush=True,
-            )
+                result = await analyze_source(
+                    engine,
+                    model,
+                    threshold,
+                    source.source_id,
+                    end_at=missing_minute + timedelta(minutes=1),
+                )
+
+                if result is None:
+                    continue
+
+                minute, event_count, score, is_anomaly = result
+
+                async with engine.begin() as connection:
+                    inserted = await insert_event_source_analysis(
+                        connection,
+                        source_id=source.source_id,
+                        minute=minute,
+                        event_count=event_count,
+                        score=score,
+                        threshold=threshold,
+                        is_anomaly=is_anomaly,
+                        model_hash=model_hash,
+                    )
+                    created = next(inserted.all(), None) is not None
+
+                if not created:
+                    continue
+
+                print(
+                    f"Source: {source.source_id} | "
+                    f"Minute: {minute.isoformat()} | "
+                    f"Score: {score:.6f} | "
+                    f"Anomaly: {is_anomaly}",
+                    flush=True,
+                )
 
         if len(sources) < limit:
             break
