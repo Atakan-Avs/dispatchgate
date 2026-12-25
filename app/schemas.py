@@ -97,6 +97,13 @@ class EventSourceTraffic(BaseModel):
     event_count: int
 
 
+class EventSourceTimeline(BaseModel):
+    minute: AwareDatetime
+    event_count: int
+    analyzed_event_count: int | None
+    is_anomaly: bool | None
+
+
 class EventSourceAnalysis(BaseModel):
     minute: AwareDatetime
     event_count: int
