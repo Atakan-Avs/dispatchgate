@@ -477,6 +477,57 @@ returning source_id;
 
 
 @dataclass
+class ListEventSourceAnalysesOutput:
+    minute: datetime | None
+    event_count: int | None
+    score: float | None
+    threshold: float | None
+    is_anomaly: bool | None
+    model_hash: str | None
+    created_at: datetime | None
+
+
+async def list_event_source_analyses(
+    conn: AsyncConnection,
+    *,
+    source_id: Any | None,
+    is_anomaly: bool | None,
+    cursor_minute: datetime | None,
+    limit: int | None,
+) -> DbOutput[ListEventSourceAnalysesOutput]:
+    result = await conn.execute(
+        text("""select
+    minute,
+    event_count,
+    score,
+    threshold,
+    is_anomaly,
+    model_hash,
+    created_at
+from event_source_analyses
+where source_id = :source_id
+and (
+    cast(:is_anomaly as boolean) is null
+    or is_anomaly = :is_anomaly
+)
+and (
+    cast(:cursor_minute as timestamptz) is null
+    or minute < :cursor_minute
+)
+order by minute desc
+limit :limit;
+"""),
+        {
+            "source_id": source_id,
+            "is_anomaly": is_anomaly,
+            "cursor_minute": cursor_minute,
+            "limit": limit,
+        },
+    )
+    return DbOutput(ListEventSourceAnalysesOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class ListEventSourcesOutput:
     source_id: Any | None
     name: str | None

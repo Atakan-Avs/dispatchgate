@@ -64,7 +64,6 @@ class EventDetail(EventSummary):
 
 class EventSourceCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     name: str = Field(
         min_length=1,
         max_length=100,
@@ -74,7 +73,6 @@ class EventSourceCreate(BaseModel):
 
 class EventSourceUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     is_active: bool = Field(strict=True)
 
 
@@ -97,6 +95,16 @@ class EventSourceStats(BaseModel):
 class EventSourceTraffic(BaseModel):
     minute: AwareDatetime
     event_count: int
+
+
+class EventSourceAnalysis(BaseModel):
+    minute: AwareDatetime
+    event_count: int
+    score: float
+    threshold: float
+    is_anomaly: bool
+    model_hash: str
+    created_at: AwareDatetime
 
 
 class EventSourceApiKey(BaseModel):
