@@ -172,6 +172,8 @@ tbody tr:hover {
 [data-status='failed'] { color: #b91c1c; }
 [data-status='normal'] { color: #166534; }
 [data-status='anomaly'] { color: #b91c1c; }
+[data-status='open'] { color: #b91c1c; }
+[data-status='resolved'] { color: #166534; }
 
 .analysis-panel {
   min-width: 0;
@@ -254,6 +256,16 @@ tbody tr:hover {
 .analysis-status[data-status='anomaly'] {
   background: #fef2f2;
   border-color: #fee2e2;
+}
+
+.analysis-status[data-status='open'] {
+  background: #fef2f2;
+  border-color: #fee2e2;
+}
+
+.analysis-status[data-status='resolved'] {
+  background: #f0fdf4;
+  border-color: #dcfce7;
 }
 
 .analysis-message {
@@ -388,6 +400,7 @@ tbody tr:hover {
 
   .sidebar nav {
     flex-direction: row;
+    flex-wrap: wrap;
   }
 
   .nav-item {
