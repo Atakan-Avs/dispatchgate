@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import SourceAnalyses from './SourceAnalyses'
+import SourceAlerts from './SourceAlerts'
 
 const statusLabels = {
   pending: 'Pending',
@@ -159,7 +160,7 @@ function Dashboard({
   apiKey: string
   onDisconnect: () => void
 }) {
-  const [page, setPage] = useState<'events' | 'analyses'>('events')
+  const [page, setPage] = useState<'events' | 'analyses' | 'alerts'>('events')
 
   return (
     <div className="dashboard">
@@ -183,6 +184,14 @@ function Dashboard({
           >
             Analyses
           </button>
+          <button
+            className="nav-item"
+            type="button"
+            aria-current={page === 'alerts' ? 'page' : undefined}
+            onClick={() => setPage('alerts')}
+          >
+            Alerts
+          </button>
         </nav>
 
         <button className="disconnect" type="button" onClick={onDisconnect}>
@@ -191,9 +200,9 @@ function Dashboard({
       </aside>
 
       <main className="workspace">
-        {page === 'events'
-          ? <EventDashboard apiKey={apiKey} />
-          : <SourceAnalyses apiKey={apiKey} />}
+        {page === 'events' && <EventDashboard apiKey={apiKey} />}
+        {page === 'analyses' && <SourceAnalyses apiKey={apiKey} />}
+        {page === 'alerts' && <SourceAlerts apiKey={apiKey} />}
       </main>
     </div>
   )
