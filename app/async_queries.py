@@ -31,6 +31,82 @@ class DbOutput[T]:
 
 
 @dataclass
+class ClaimAlertNotificationOutput:
+    notification_id: Any | None
+    alert_id: Any | None
+    notification_type: str | None
+    status: str | None
+    attempt_count: int | None
+    created_at: datetime | None
+    source_id: Any | None
+    started_at: datetime | None
+    resolved_at: datetime | None
+
+
+async def claim_alert_notification(
+    conn: AsyncConnection, *, max_attempts: int | None
+) -> DbOutput[ClaimAlertNotificationOutput]:
+    result = await conn.execute(
+        text("""with candidate as (
+    select
+        notification_id,
+        alert_id,
+        attempt_count >= :max_attempts as exhausted
+    from alert_notifications
+    where status = 'pending'
+        and next_attempt_at <= current_timestamp
+    order by
+        next_attempt_at,
+        notification_id
+    limit 1
+    for update skip locked
+)
+update alert_notifications as notification
+set
+    status = case
+        when candidate.exhausted then 'failed'
+        else 'pending'
+    end,
+    attempt_count = notification.attempt_count + case
+        when candidate.exhausted then 0
+        else 1
+    end,
+    next_attempt_at = case
+        when candidate.exhausted then null
+        else current_timestamp + interval '30 seconds'
+    end,
+    failed_at = case
+        when candidate.exhausted then current_timestamp
+        else null
+    end,
+    last_error = case
+        when candidate.exhausted then 'AttemptsExhausted'
+        else notification.last_error
+    end,
+    last_http_status = case
+        when candidate.exhausted then null
+        else notification.last_http_status
+    end
+from candidate
+join event_source_alerts as alert using (alert_id)
+where notification.notification_id = candidate.notification_id
+returning
+    notification.notification_id,
+    notification.alert_id,
+    notification.notification_type,
+    notification.status,
+    notification.attempt_count,
+    notification.created_at,
+    alert.source_id,
+    alert.started_at,
+    alert.resolved_at;
+"""),
+        {"max_attempts": max_attempts},
+    )
+    return DbOutput(ClaimAlertNotificationOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class ClaimWebhookDeliveryOutput:
     status: str | None
     event_id: Any | None
@@ -863,6 +939,33 @@ for update;
 
 
 @dataclass
+class MarkAlertNotificationDeliveredOutput:
+    notification_id: Any | None
+
+
+async def mark_alert_notification_delivered(
+    conn: AsyncConnection, *, notification_id: Any | None, attempt_count: int | None
+) -> DbOutput[MarkAlertNotificationDeliveredOutput]:
+    result = await conn.execute(
+        text("""update alert_notifications
+set
+    status = 'delivered',
+    delivered_at = current_timestamp,
+    next_attempt_at = null,
+    last_error = null,
+    last_http_status = null,
+    failed_at = null
+where notification_id = :notification_id
+    and status = 'pending'
+    and attempt_count = :attempt_count
+returning notification_id;
+"""),
+        {"notification_id": notification_id, "attempt_count": attempt_count},
+    )
+    return DbOutput(MarkAlertNotificationDeliveredOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class MarkWebhookDeliveredOutput:
     event_id: Any | None
 
@@ -896,6 +999,48 @@ returning event_id;
         },
     )
     return DbOutput(MarkWebhookDeliveredOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
+class RecordAlertNotificationFailureOutput:
+    status: str | None
+
+
+async def record_alert_notification_failure(
+    conn: AsyncConnection,
+    *,
+    retry_seconds: int | None,
+    last_error: str | None,
+    last_http_status: int | None,
+    notification_id: Any | None,
+    attempt_count: int | None,
+) -> DbOutput[RecordAlertNotificationFailureOutput]:
+    result = await conn.execute(
+        text("""update alert_notifications
+set
+    status = case
+        when cast(:retry_seconds as integer) is null then 'failed'
+        else 'pending'
+    end,
+    next_attempt_at = current_timestamp
+        + cast(:retry_seconds as integer) * interval '1 second',
+    last_error = :last_error,
+    last_http_status = :last_http_status,
+    failed_at = case when cast(:retry_seconds as integer) is null then current_timestamp end
+where notification_id = :notification_id
+    and status = 'pending'
+    and attempt_count = :attempt_count
+returning status;
+"""),
+        {
+            "retry_seconds": retry_seconds,
+            "last_error": last_error,
+            "last_http_status": last_http_status,
+            "notification_id": notification_id,
+            "attempt_count": attempt_count,
+        },
+    )
+    return DbOutput(RecordAlertNotificationFailureOutput(*row) for row in result)  # type: ignore
 
 
 @dataclass
