@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from secrets import token_urlsafe
+from typing import Literal
 from uuid import UUID, uuid4
 
 from app.async_queries import (
@@ -9,6 +10,7 @@ from app.async_queries import (
     get_event_source_stats,
     get_event_source_timeline,
     get_event_source_traffic,
+    list_event_source_alerts,
     list_event_source_analyses,
     list_event_sources,
     update_event_source_api_key,
@@ -18,9 +20,11 @@ from app.database import ConnectionContext
 from app.err import (
     EventSourceAlreadyExistsError,
     EventSourceNotFoundError,
+    IncompleteAlertCursorError,
     InvalidTrafficTimeRangeError,
 )
 from app.schemas import (
+    EventSourceAlert,
     EventSourceAnalysis,
     EventSourceApiKey,
     EventSourceStats,
@@ -198,6 +202,41 @@ async def list_source_analyses(
 
         return [
             EventSourceAnalysis.model_validate(row, from_attributes=True)
+            for row in result.all()
+        ]
+
+
+async def list_source_alerts(
+    conn: ConnectionContext,
+    source_id: UUID,
+    limit: int,
+    status: Literal["all", "open", "resolved"],
+    cursor_started_at: datetime | None,
+    cursor_alert_id: UUID | None,
+) -> list[EventSourceAlert]:
+    if (cursor_started_at is None) != (cursor_alert_id is None):
+        raise IncompleteAlertCursorError()
+
+    async with conn as connection:
+        source = await get_event_source(
+            connection,
+            source_id=source_id,
+        )
+
+        if next(source.all(), None) is None:
+            raise EventSourceNotFoundError()
+
+        result = await list_event_source_alerts(
+            connection,
+            source_id=source_id,
+            status=status,
+            cursor_started_at=cursor_started_at,
+            cursor_alert_id=cursor_alert_id,
+            limit=limit,
+        )
+
+        return [
+            EventSourceAlert.model_validate(row, from_attributes=True)
             for row in result.all()
         ]
 

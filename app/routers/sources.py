@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -100,6 +100,26 @@ async def list_source_analyses(
         limit=limit,
         cursor_minute=cursor_minute,
         is_anomaly=is_anomaly,
+    )
+
+
+@router.get("/{source_id}/alerts")
+async def list_source_alerts(
+    _key: Annotated[None, Depends(require_management_key)],
+    source_id: UUID,
+    conn: Annotated[ConnectionContext, Depends(get_async_connection)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    status: Annotated[Literal["all", "open", "resolved"], Query()] = "all",
+    cursor_started_at: Annotated[AwareDatetime | None, Query()] = None,
+    cursor_alert_id: Annotated[UUID | None, Query()] = None,
+) -> list[schema.EventSourceAlert]:
+    return await util.list_source_alerts(
+        conn=conn,
+        source_id=source_id,
+        limit=limit,
+        status=status,
+        cursor_started_at=cursor_started_at,
+        cursor_alert_id=cursor_alert_id,
     )
 
 
