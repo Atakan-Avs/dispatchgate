@@ -377,6 +377,27 @@ for update;
     return DbOutput(GetWebhookDeliveryForReplayOutput(*row) for row in result)  # type: ignore
 
 
+@dataclass
+class HasNewerSourceAnalysisOutput:
+    has_newer_analysis: bool | None
+
+
+async def has_newer_source_analysis(
+    conn: AsyncConnection, *, source_id: Any | None, minute: datetime | None
+) -> DbOutput[HasNewerSourceAnalysisOutput]:
+    result = await conn.execute(
+        text("""select exists (
+    select 1
+    from event_source_analyses
+    where source_id = :source_id
+        and minute > :minute
+) as has_newer_analysis;
+"""),
+        {"source_id": source_id, "minute": minute},
+    )
+    return DbOutput(HasNewerSourceAnalysisOutput(*row) for row in result)  # type: ignore
+
+
 async def insert_delivery_attempt(
     conn: AsyncConnection,
     *,
@@ -470,6 +491,31 @@ from new_event;
             "payload": payload,
             "source_id": source_id,
         },
+    )
+
+
+async def insert_event_source_alert(
+    conn: AsyncConnection,
+    *,
+    alert_id: Any | None,
+    source_id: Any | None,
+    minute: datetime | None,
+) -> None:
+    await conn.execute(
+        text("""insert into event_source_alerts (
+    alert_id,
+    source_id,
+    started_at,
+    last_anomaly_at
+)
+values (
+    :alert_id,
+    :source_id,
+    :minute,
+    :minute
+);
+"""),
+        {"alert_id": alert_id, "source_id": source_id, "minute": minute},
     )
 
 
@@ -716,6 +762,25 @@ limit :limit;
 
 
 @dataclass
+class LockEventSourceOutput:
+    source_id: Any | None
+
+
+async def lock_event_source(
+    conn: AsyncConnection, *, source_id: Any | None
+) -> DbOutput[LockEventSourceOutput]:
+    result = await conn.execute(
+        text("""select source_id
+from event_sources
+where source_id = :source_id
+for update;
+"""),
+        {"source_id": source_id},
+    )
+    return DbOutput(LockEventSourceOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class MarkWebhookDeliveredOutput:
     event_id: Any | None
 
@@ -823,6 +888,40 @@ returning event_id;
         {"event_id": event_id},
     )
     return DbOutput(ReplayWebhookDeliveryOutput(*row) for row in result)  # type: ignore
+
+
+async def resolve_event_source_alert(
+    conn: AsyncConnection, *, minute: datetime | None, source_id: Any | None
+) -> None:
+    await conn.execute(
+        text("""update event_source_alerts
+set resolved_at = :minute
+where source_id = :source_id
+    and resolved_at is null
+    and last_anomaly_at < :minute;
+"""),
+        {"minute": minute, "source_id": source_id},
+    )
+
+
+@dataclass
+class UpdateEventSourceAlertOutput:
+    alert_id: Any | None
+
+
+async def update_event_source_alert(
+    conn: AsyncConnection, *, minute: datetime | None, source_id: Any | None
+) -> DbOutput[UpdateEventSourceAlertOutput]:
+    result = await conn.execute(
+        text("""update event_source_alerts
+set last_anomaly_at = greatest(last_anomaly_at, :minute)
+where source_id = :source_id
+    and resolved_at is null
+returning alert_id;
+"""),
+        {"minute": minute, "source_id": source_id},
+    )
+    return DbOutput(UpdateEventSourceAlertOutput(*row) for row in result)  # type: ignore
 
 
 @dataclass
