@@ -2,14 +2,19 @@ import asyncio
 from argparse import ArgumentParser
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sklearn.ensemble import HistGradientBoostingClassifier  # pyright: ignore[reportMissingTypeStubs]
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.async_queries import (
+    has_newer_source_analysis,
+    insert_event_source_alert,
     insert_event_source_analysis,
     list_missing_source_analysis_minutes,
+    lock_event_source,
+    resolve_event_source_alert,
+    update_event_source_alert,
 )
 from app.database import create_database_engine
 from app.utils.sources import get_source, get_source_traffic, list_sources
@@ -104,6 +109,13 @@ async def analyze_sources(
                 minute, event_count, score, is_anomaly = result
 
                 async with engine.begin() as connection:
+                    locked = await lock_event_source(
+                        connection,
+                        source_id=source.source_id,
+                    )
+                    if next(locked.all(), None) is None:
+                        continue
+
                     inserted = await insert_event_source_analysis(
                         connection,
                         source_id=source.source_id,
@@ -114,10 +126,39 @@ async def analyze_sources(
                         is_anomaly=is_anomaly,
                         model_hash=model_hash,
                     )
-                    created = next(inserted.all(), None) is not None
+                    if next(inserted.all(), None) is None:
+                        continue
 
-                if not created:
-                    continue
+                    newer = await has_newer_source_analysis(
+                        connection,
+                        source_id=source.source_id,
+                        minute=minute,
+                    )
+                    row = next(newer.all(), None)
+
+                    if row is None or row.has_newer_analysis is None:
+                        raise ValueError("Invalid analysis state.")
+
+                    if not row.has_newer_analysis:
+                        if is_anomaly:
+                            updated = await update_event_source_alert(
+                                connection,
+                                source_id=source.source_id,
+                                minute=minute,
+                            )
+                            if next(updated.all(), None) is None:
+                                await insert_event_source_alert(
+                                    connection,
+                                    alert_id=uuid4(),
+                                    source_id=source.source_id,
+                                    minute=minute,
+                                )
+                        else:
+                            await resolve_event_source_alert(
+                                connection,
+                                source_id=source.source_id,
+                                minute=minute,
+                            )
 
                 print(
                     f"Source: {source.source_id} | "
