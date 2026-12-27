@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.async_queries import (
     has_newer_source_analysis,
+    insert_alert_notification,
     insert_event_source_alert,
     insert_event_source_analysis,
     list_missing_source_analysis_minutes,
@@ -147,18 +148,34 @@ async def analyze_sources(
                                 minute=minute,
                             )
                             if next(updated.all(), None) is None:
+                                alert_id = uuid4()
                                 await insert_event_source_alert(
                                     connection,
-                                    alert_id=uuid4(),
+                                    alert_id=alert_id,
                                     source_id=source.source_id,
                                     minute=minute,
                                 )
+                                await insert_alert_notification(
+                                    connection,
+                                    notification_id=uuid4(),
+                                    alert_id=alert_id,
+                                    notification_type="opened",
+                                )
                         else:
-                            await resolve_event_source_alert(
+                            resolved = await resolve_event_source_alert(
                                 connection,
                                 source_id=source.source_id,
                                 minute=minute,
                             )
+                            alert = next(resolved.all(), None)
+
+                            if alert is not None:
+                                await insert_alert_notification(
+                                    connection,
+                                    notification_id=uuid4(),
+                                    alert_id=alert.alert_id,
+                                    notification_type="resolved",
+                                )
 
                 print(
                     f"Source: {source.source_id} | "

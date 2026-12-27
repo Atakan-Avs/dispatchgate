@@ -398,6 +398,33 @@ async def has_newer_source_analysis(
     return DbOutput(HasNewerSourceAnalysisOutput(*row) for row in result)  # type: ignore
 
 
+async def insert_alert_notification(
+    conn: AsyncConnection,
+    *,
+    notification_id: Any | None,
+    alert_id: Any | None,
+    notification_type: str | None,
+) -> None:
+    await conn.execute(
+        text("""insert into alert_notifications (
+    notification_id,
+    alert_id,
+    notification_type
+)
+values (
+    :notification_id,
+    :alert_id,
+    :notification_type
+);
+"""),
+        {
+            "notification_id": notification_id,
+            "alert_id": alert_id,
+            "notification_type": notification_type,
+        },
+    )
+
+
 async def insert_delivery_attempt(
     conn: AsyncConnection,
     *,
@@ -945,18 +972,25 @@ returning event_id;
     return DbOutput(ReplayWebhookDeliveryOutput(*row) for row in result)  # type: ignore
 
 
+@dataclass
+class ResolveEventSourceAlertOutput:
+    alert_id: Any | None
+
+
 async def resolve_event_source_alert(
     conn: AsyncConnection, *, minute: datetime | None, source_id: Any | None
-) -> None:
-    await conn.execute(
+) -> DbOutput[ResolveEventSourceAlertOutput]:
+    result = await conn.execute(
         text("""update event_source_alerts
 set resolved_at = :minute
 where source_id = :source_id
     and resolved_at is null
-    and last_anomaly_at < :minute;
+    and last_anomaly_at < :minute
+returning alert_id;
 """),
         {"minute": minute, "source_id": source_id},
     )
+    return DbOutput(ResolveEventSourceAlertOutput(*row) for row in result)  # type: ignore
 
 
 @dataclass
