@@ -15,6 +15,7 @@ class ErrorCode(StrEnum):
     EVENT_SOURCE_NOT_FOUND = "SRC1001"
     EVENT_SOURCE_ALREADY_EXISTS = "SRC1002"
     INVALID_TRAFFIC_TIME_RANGE = "SRC1003"
+    INCOMPLETE_ALERT_CURSOR = "SRC1004"
 
     WEBHOOK_DELIVERY_NOT_FOUND = "WHK1001"
     WEBHOOK_DELIVERY_NOT_FAILED = "WHK1002"
@@ -106,6 +107,15 @@ class InvalidTrafficTimeRangeError(AppError):
         super().__init__(
             code=ErrorCode.INVALID_TRAFFIC_TIME_RANGE,
             message="Traffic time range must be positive, at most 24 hours, and aligned to minute boundaries.",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+
+
+class IncompleteAlertCursorError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code=ErrorCode.INCOMPLETE_ALERT_CURSOR,
+            message="Both cursor parameters must be provided together.",
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 

@@ -571,6 +571,61 @@ returning source_id;
 
 
 @dataclass
+class ListEventSourceAlertsOutput:
+    alert_id: Any | None
+    source_id: Any | None
+    started_at: datetime | None
+    last_anomaly_at: datetime | None
+    resolved_at: datetime | None
+    created_at: datetime | None
+
+
+async def list_event_source_alerts(
+    conn: AsyncConnection,
+    *,
+    source_id: Any | None,
+    status: str | None,
+    cursor_started_at: datetime | None,
+    cursor_alert_id: Any | None,
+    limit: int | None,
+) -> DbOutput[ListEventSourceAlertsOutput]:
+    result = await conn.execute(
+        text("""select
+    alert_id,
+    source_id,
+    started_at,
+    last_anomaly_at,
+    resolved_at,
+    created_at
+from event_source_alerts
+where source_id = :source_id
+and (
+    cast(:status as text) = 'all'
+    or (:status = 'open' and resolved_at is null)
+    or (:status = 'resolved' and resolved_at is not null)
+)
+and (
+    cast(:cursor_started_at as timestamptz) is null
+    or (started_at, alert_id) <
+        (cast(:cursor_started_at as timestamptz), cast(:cursor_alert_id as uuid))
+)
+order by
+    started_at desc,
+    alert_id desc
+limit :limit;
+"""),
+        {
+            "source_id": source_id,
+            "status": status,
+            "cursor_started_at": cursor_started_at,
+            "cursor_alert_id": cursor_alert_id,
+            "limit": limit,
+        },
+    )
+    return DbOutput(ListEventSourceAlertsOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class ListEventSourceAnalysesOutput:
     minute: datetime | None
     event_count: int | None

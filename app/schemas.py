@@ -114,6 +114,15 @@ class EventSourceAnalysis(BaseModel):
     created_at: AwareDatetime
 
 
+class EventSourceAlert(BaseModel):
+    alert_id: UUID
+    source_id: UUID
+    started_at: AwareDatetime
+    last_anomaly_at: AwareDatetime
+    resolved_at: AwareDatetime | None
+    created_at: AwareDatetime
+
+
 class EventSourceApiKey(BaseModel):
     source_id: UUID
     api_key: str
