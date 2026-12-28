@@ -3,6 +3,7 @@ import { useState } from 'react'
 export type TimelinePoint = {
   minute: string
   event_count: number
+  rejected_count: number
   analyzed_event_count: number | null
   is_anomaly: boolean | null
 }
@@ -187,6 +188,7 @@ export default function TimelineChart({
               {dateTime.format(new Date(activePoint.minute))}
             </strong>
             <span>Events: {activePoint.event_count}</span>
+            <span>Rate limited: {activePoint.rejected_count}</span>
             <span>
               Analyzed events: {activePoint.analyzed_event_count ?? '—'}
             </span>

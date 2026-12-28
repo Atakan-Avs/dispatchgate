@@ -9,6 +9,7 @@ from app.config import ApiKeySettings, RateLimitSettings
 from app.database import lifespan as database_lifespan
 from app.err import AppError, app_error, validation_error
 from app.routers import events, health, sources
+from app.utils.rejections import rejection_recorder
 
 
 @asynccontextmanager
@@ -18,7 +19,7 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
     application.state.rate_limit_windows = {}
     application.state.rate_limit_last_cleanup = monotonic()
 
-    async with database_lifespan(application):
+    async with database_lifespan(application), rejection_recorder(application):
         yield
 
 

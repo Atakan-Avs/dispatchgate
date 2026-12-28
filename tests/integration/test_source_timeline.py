@@ -113,6 +113,7 @@ def test_source_timeline(client: TestClient, database: Engine) -> None:
             {
                 "minute": row["minute"],
                 "event_count": row["event_count"],
+                "rejected_count": 0,
             }
             for row in rows
         ]
