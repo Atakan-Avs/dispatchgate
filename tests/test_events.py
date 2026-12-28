@@ -45,6 +45,8 @@ def test_event_accepts_valid_json(event_data: dict[str, object]) -> None:
         ("payload", None, "dict_type"),
         ("payload", {"value": float("nan")}, "value_error"),
         ("payload", {"nested": [float("inf")]}, "value_error"),
+        ("payload", {"nested": ["a\x00b"]}, "value_error"),
+        ("payload", {"a\x00b": 1}, "value_error"),
         ("received_at", "2026-11-21T12:00:00Z", "extra_forbidden"),
     ],
 )

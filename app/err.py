@@ -39,6 +39,7 @@ class AppError(Exception):
 
 
 NON_FINITE_PAYLOAD = "Payload numbers must be finite"
+UNSUPPORTED_PAYLOAD_TEXT = "Payload text must be valid Unicode without null characters"
 INVALID_WEBHOOK_URL = "webhook_url must be an absolute HTTP or HTTPS URL"
 MISSING_DELIVERY_ATTEMPT_COUNT = "Claimed delivery has no attempt count."
 MISSING_DELIVERY_REPLAY_GENERATION = "Claimed delivery has no replay generation."
