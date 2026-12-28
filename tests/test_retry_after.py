@@ -3,7 +3,7 @@ from email.utils import format_datetime
 
 import pytest
 
-from app.webhook_worker import parse_retry_after
+from app.webhook_worker import MAX_RETRY_AFTER_SECONDS, parse_retry_after
 
 
 @pytest.mark.parametrize(
@@ -17,8 +17,9 @@ from app.webhook_worker import parse_retry_after
         ("-10", None),
         ("1.5", None),
         ("invalid", None),
-        ("2147483647", 2147483647),
-        ("2147483648", None),
+        ("86400", 86400),
+        ("86401", MAX_RETRY_AFTER_SECONDS),
+        ("2147483648", MAX_RETRY_AFTER_SECONDS),
     ],
 )
 def test_parse_retry_after(

@@ -29,7 +29,7 @@ from app.schemas import EventCreate
 
 MAX_ATTEMPTS = 3
 INITIAL_RETRY_SECONDS = 5
-MAX_RETRY_AFTER_SECONDS = 2_147_483_647
+MAX_RETRY_AFTER_SECONDS = 24 * 60 * 60
 
 
 def parse_retry_after(value: str | None) -> int | None:
@@ -51,10 +51,10 @@ def parse_retry_after(value: str | None) -> int | None:
     except ValueError, OverflowError:
         return None
 
-    if not 0 <= seconds <= MAX_RETRY_AFTER_SECONDS:
+    if seconds < 0:
         return None
 
-    return seconds
+    return min(seconds, MAX_RETRY_AFTER_SECONDS)
 
 
 async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int | None:
