@@ -23,4 +23,5 @@ insert into event_deliveries (
 select
     event_id,
     'webhook'
-from new_event;
+from new_event
+returning event_id;

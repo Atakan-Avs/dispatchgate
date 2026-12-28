@@ -454,6 +454,42 @@ for update;
 
 
 @dataclass
+class HasIdenticalEventOutput:
+    has_identical_event: bool | None
+
+
+async def has_identical_event(
+    conn: AsyncConnection,
+    *,
+    event_id: Any | None,
+    event_type: str | None,
+    occurred_at: datetime | None,
+    payload: str | None,
+    source_id: Any | None,
+) -> DbOutput[HasIdenticalEventOutput]:
+    result = await conn.execute(
+        text("""select exists (
+    select 1
+    from events
+    where event_id = :event_id
+        and event_type = :event_type
+        and occurred_at = :occurred_at
+        and payload = :payload
+        and source_id is not distinct from :source_id
+) as has_identical_event;
+"""),
+        {
+            "event_id": event_id,
+            "event_type": event_type,
+            "occurred_at": occurred_at,
+            "payload": payload,
+            "source_id": source_id,
+        },
+    )
+    return DbOutput(HasIdenticalEventOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class HasNewerSourceAnalysisOutput:
     has_newer_analysis: bool | None
 
@@ -550,6 +586,11 @@ values (
     )
 
 
+@dataclass
+class InsertEventOutput:
+    event_id: Any | None
+
+
 async def insert_event(
     conn: AsyncConnection,
     *,
@@ -558,8 +599,8 @@ async def insert_event(
     occurred_at: datetime | None,
     payload: str | None,
     source_id: Any | None,
-) -> None:
-    await conn.execute(
+) -> DbOutput[InsertEventOutput]:
+    result = await conn.execute(
         text("""with new_event as (
     insert into events (
         event_id,
@@ -585,7 +626,8 @@ insert into event_deliveries (
 select
     event_id,
     'webhook'
-from new_event;
+from new_event
+returning event_id;
 """),
         {
             "event_id": event_id,
@@ -595,6 +637,7 @@ from new_event;
             "source_id": source_id,
         },
     )
+    return DbOutput(InsertEventOutput(*row) for row in result)  # type: ignore
 
 
 async def insert_event_source_alert(

@@ -7,12 +7,14 @@ from app import schemas as schema
 from app.async_queries import (
     get_event_by_id,
     get_webhook_delivery_for_replay,
+    has_identical_event,
     insert_event,
     list_recent_events,
     replay_webhook_delivery,
 )
 from app.database import ConnectionContext
 from app.err import (
+    EventIdConflictError,
     EventNotFoundError,
     IncompleteEventCursorError,
     WebhookDeliveryNotFailedError,
@@ -25,15 +27,33 @@ async def collect(
     event: schema.EventCreate,
     source_id: UUID | None = None,
 ) -> None:
+    payload = dumps(event.payload, allow_nan=False)
+
     async with conn as connection:
-        await insert_event(
+        inserted = await insert_event(
             connection,
             event_id=event.event_id,
             event_type=event.event_type,
             occurred_at=event.occurred_at,
-            payload=dumps(event.payload, allow_nan=False),
+            payload=payload,
             source_id=source_id,
         )
+
+        if next(inserted.all(), None) is not None:
+            return
+
+        existing = await has_identical_event(
+            connection,
+            event_id=event.event_id,
+            event_type=event.event_type,
+            occurred_at=event.occurred_at,
+            payload=payload,
+            source_id=source_id,
+        )
+        row = next(existing.all(), None)
+
+        if row is None or not row.has_identical_event:
+            raise EventIdConflictError()
 
 
 async def list_events(
