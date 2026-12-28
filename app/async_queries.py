@@ -52,9 +52,19 @@ async def claim_alert_notification(
         notification_id,
         alert_id,
         attempt_count >= :max_attempts as exhausted
-    from alert_notifications
+    from alert_notifications as due
     where status = 'pending'
         and next_attempt_at <= current_timestamp
+        and not (
+            notification_type = 'resolved'
+            and exists (
+                select 1
+                from alert_notifications as opened
+                where opened.alert_id = due.alert_id
+                    and opened.notification_type = 'opened'
+                    and opened.status = 'pending'
+            )
+        )
     order by
         next_attempt_at,
         notification_id
