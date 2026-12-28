@@ -1,17 +1,19 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 
 
-def test_collect_rejects_non_finite_payload_over_http() -> None:
+@pytest.mark.parametrize("value", ["NaN", r'"\u0000"', r'"\ud800"'])
+def test_collect_rejects_unstorable_payload_over_http(value: str) -> None:
     body = """
     {
         "event_id": "00000000-0000-4000-8000-000000000001",
         "event_type": "purchase",
         "occurred_at": "2026-11-21T12:00:00Z",
-        "payload": {"amount_minor": NaN}
+        "payload": {"amount_minor": VALUE}
     }
-    """
+    """.replace("VALUE", value)
 
     with TestClient(app) as client:
         response = client.post(

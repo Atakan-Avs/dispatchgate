@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from math import isfinite
 from typing import Literal
 from uuid import UUID
@@ -11,17 +12,27 @@ from pydantic import (
     field_validator,
 )
 
-from app.err import NON_FINITE_PAYLOAD
+from app.err import NON_FINITE_PAYLOAD, UNSUPPORTED_PAYLOAD_TEXT
 
 
-def _contains_non_finite_number(value: JsonValue) -> bool:
-    if isinstance(value, float):
-        return not isfinite(value)
-    if isinstance(value, list):
-        return any(_contains_non_finite_number(item) for item in value)
+def _iter_scalars(value: JsonValue) -> Iterator[str | bool | int | float | None]:
+    """Yield every scalar in a JSON value, including object keys."""
     if isinstance(value, dict):
-        return any(_contains_non_finite_number(item) for item in value.values())
-    return False
+        for key, item in value.items():
+            yield key
+            yield from _iter_scalars(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _iter_scalars(item)
+    else:
+        yield value
+
+
+def _is_storable_text(value: str) -> bool:
+    """Check for characters that PostgreSQL jsonb cannot store."""
+    return "\x00" not in value and not any(
+        "\ud800" <= character <= "\udfff" for character in value
+    )
 
 
 class EventCreate(BaseModel):
@@ -39,8 +50,11 @@ class EventCreate(BaseModel):
     @field_validator("payload")
     @classmethod
     def validate_payload(cls, payload: dict[str, JsonValue]) -> dict[str, JsonValue]:
-        if _contains_non_finite_number(payload):
-            raise ValueError(NON_FINITE_PAYLOAD)
+        for value in _iter_scalars(payload):
+            if isinstance(value, float) and not isfinite(value):
+                raise ValueError(NON_FINITE_PAYLOAD)
+            if isinstance(value, str) and not _is_storable_text(value):
+                raise ValueError(UNSUPPORTED_PAYLOAD_TEXT)
         return payload
 
 
