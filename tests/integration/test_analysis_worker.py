@@ -117,6 +117,25 @@ def test_low_traffic_is_not_analyzed(
     assert get_alerts(client, source_id) == []
 
 
+def test_rejected_requests_count_as_traffic(
+    database: Engine, source_id: UUID, seen: list[TrafficFeatures]
+) -> None:
+    start_at = LAST_MINUTE - timedelta(minutes=HISTORY_MINUTES)
+    add_events(database, source_id, start_at, HISTORY_MINUTES + 1, 5)
+    with database.begin() as connection:
+        connection.execute(
+            text("""
+                INSERT INTO event_source_rejections (source_id, minute, rejected_count)
+                VALUES (:source_id, :minute, 95)
+            """),
+            {"source_id": source_id, "minute": LAST_MINUTE},
+        )
+
+    assert analyze(source_id)
+    assert seen[0].event_count == 100
+    assert seen[0].rolling_mean_60 == 5
+
+
 def test_alert_opens_once_and_resolves(
     client: TestClient,
     database: Engine,

@@ -1,6 +1,7 @@
 select
     minutes.minute,
-    coalesce(traffic.event_count, 0) as event_count
+    coalesce(traffic.event_count, 0) as event_count,
+    coalesce(rejection.rejected_count, 0) as rejected_count
 from event_sources as source
 cross join generate_series(
     cast(:start_at as timestamptz),
@@ -18,5 +19,8 @@ left join (
     group by 1
 ) as traffic
     on traffic.minute = minutes.minute
+left join event_source_rejections as rejection
+    on rejection.source_id = source.source_id
+    and rejection.minute = minutes.minute
 where source.source_id = :source_id
 order by minutes.minute;

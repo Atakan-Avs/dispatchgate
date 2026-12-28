@@ -109,11 +109,13 @@ class EventSourceStats(BaseModel):
 class EventSourceTraffic(BaseModel):
     minute: AwareDatetime
     event_count: int
+    rejected_count: int
 
 
 class EventSourceTimeline(BaseModel):
     minute: AwareDatetime
     event_count: int
+    rejected_count: int
     analyzed_event_count: int | None
     is_anomaly: bool | None
 

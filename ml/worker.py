@@ -25,6 +25,9 @@ from ml.predict import predict_anomaly
 # looks like an anomaly, so the minute is left unanalyzed.
 MIN_EVENTS_PER_MINUTE = 3
 
+# Lets in-flight events and rejection counts of the last minute reach the database.
+SETTLE_DELAY = timedelta(seconds=5)
+
 RECONNECT_SECONDS = 5
 
 type Analysis = tuple[datetime, int, float, bool]
@@ -65,7 +68,7 @@ async def analyze_source(
         if row.event_count < 0:
             raise ValueError("Invalid event count.")
 
-    *history, current = [row.event_count for row in traffic]
+    *history, current = [row.event_count + row.rejected_count for row in traffic]
 
     if sum(history) < MIN_EVENTS_PER_MINUTE * len(history):
         return None
@@ -199,8 +202,8 @@ async def run_worker(model_path: Path, *, watch: bool = False) -> None:
 
     try:
         while True:
-            now = datetime.now(UTC)
-            end_at = now.replace(second=0, microsecond=0)
+            settled_at = datetime.now(UTC) - SETTLE_DELAY
+            end_at = settled_at.replace(second=0, microsecond=0)
 
             if last_end_at is None or end_at > last_end_at:
                 try:
@@ -217,7 +220,7 @@ async def run_worker(model_path: Path, *, watch: bool = False) -> None:
                 return
 
             now = datetime.now(UTC)
-            next_run = end_at + timedelta(minutes=1)
+            next_run = end_at + timedelta(minutes=1) + SETTLE_DELAY
             delay = (next_run - now).total_seconds()
             await asyncio.sleep(max(0.0, delay))
     finally:

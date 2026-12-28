@@ -8,6 +8,7 @@ from fastapi import Depends, Request
 from app.auth import require_collection_key
 from app.config import RateLimitSettings
 from app.err import RateLimitExceededError
+from app.utils.rejections import count_rejection
 
 
 def check_rate_limit(
@@ -70,6 +71,8 @@ async def require_collection_rate_limit(
     )
 
     if retry_after is not None:
+        if source_id is not None:
+            count_rejection(request.app.state.rejections, source_id)
         raise RateLimitExceededError(retry_after)
 
     return source_id

@@ -357,6 +357,7 @@ group by source.source_id;
 class GetEventSourceTimelineOutput:
     minute: datetime | None
     event_count: int | None
+    rejected_count: int | None
     analyzed_event_count: int | None
     is_anomaly: bool | None
 
@@ -372,6 +373,7 @@ async def get_event_source_timeline(
         text("""select
     minutes.minute,
     coalesce(traffic.event_count, 0) as event_count,
+    coalesce(rejection.rejected_count, 0) as rejected_count,
     analysis.event_count as analyzed_event_count,
     analysis.is_anomaly
 from event_sources as source
@@ -390,6 +392,9 @@ left join (
     and received_at < :end_at
     group by 1
 ) as traffic on traffic.minute = minutes.minute
+left join event_source_rejections as rejection
+    on rejection.source_id = source.source_id
+    and rejection.minute = minutes.minute
 left join event_source_analyses as analysis
     on analysis.source_id = source.source_id
     and analysis.minute = minutes.minute
@@ -405,6 +410,7 @@ order by minutes.minute;
 class GetEventSourceTrafficOutput:
     minute: datetime | None
     event_count: int | None
+    rejected_count: int | None
 
 
 async def get_event_source_traffic(
@@ -417,7 +423,8 @@ async def get_event_source_traffic(
     result = await conn.execute(
         text("""select
     minutes.minute,
-    coalesce(traffic.event_count, 0) as event_count
+    coalesce(traffic.event_count, 0) as event_count,
+    coalesce(rejection.rejected_count, 0) as rejected_count
 from event_sources as source
 cross join generate_series(
     cast(:start_at as timestamptz),
@@ -435,6 +442,9 @@ left join (
     group by 1
 ) as traffic
     on traffic.minute = minutes.minute
+left join event_source_rejections as rejection
+    on rejection.source_id = source.source_id
+    and rejection.minute = minutes.minute
 where source.source_id = :source_id
 order by minutes.minute;
 """),
@@ -1095,6 +1105,31 @@ returning status;
         },
     )
     return DbOutput(RecordAlertNotificationFailureOutput(*row) for row in result)  # type: ignore
+
+
+async def record_source_rejections(
+    conn: AsyncConnection,
+    *,
+    source_id: Any | None,
+    minute: datetime | None,
+    rejected_count: int | None,
+) -> None:
+    await conn.execute(
+        text("""insert into event_source_rejections (
+    source_id,
+    minute,
+    rejected_count
+)
+values (
+    :source_id,
+    :minute,
+    :rejected_count
+)
+on conflict (source_id, minute) do update
+set rejected_count = event_source_rejections.rejected_count + excluded.rejected_count;
+"""),
+        {"source_id": source_id, "minute": minute, "rejected_count": rejected_count},
+    )
 
 
 @dataclass
