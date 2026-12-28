@@ -1,9 +1,8 @@
 import asyncio
-from argparse import ArgumentParser
 from random import randint
 from sys import stderr
 
-from httpx2 import URL, AsyncClient, HTTPError, HTTPStatusError, InvalidURL
+from httpx2 import URL, AsyncClient, HTTPError, HTTPStatusError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.async_queries import (
@@ -11,7 +10,7 @@ from app.async_queries import (
     mark_alert_notification_delivered,
     record_alert_notification_failure,
 )
-from app.database import create_database_engine
+from app.utils.delivery import run_command
 from app.webhook_worker import parse_retry_after
 
 MAX_ATTEMPTS = 3
@@ -134,48 +133,12 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
     return 0
 
 
-async def run_worker(url: URL, *, watch: bool) -> int:
-    engine = create_database_engine()
-
-    try:
-        async with AsyncClient(trust_env=False) as client:
-            while True:
-                result = await deliver_one(engine, client, url)
-
-                if not watch:
-                    if result is None:
-                        print("No alert notification is due.")
-                        return 0
-                    return result
-
-                if result is None:
-                    await asyncio.sleep(1)
-    finally:
-        await engine.dispose()
-
-
 def main() -> None:
-    parser = ArgumentParser(description="Send queued DispatchGate alert notifications.")
-    parser.add_argument("webhook_url")
-    parser.add_argument(
-        "--watch", action="store_true", help="Keep polling for notifications."
+    run_command(
+        deliver_one,
+        description="Send queued DispatchGate alert notifications.",
+        idle_message="No alert notification is due.",
     )
-    args = parser.parse_args()
-
-    try:
-        url = URL(args.webhook_url)
-    except InvalidURL:
-        parser.error("Invalid webhook URL.")
-
-    if url.scheme not in {"http", "https"} or not url.host:
-        parser.error("Invalid webhook URL.")
-
-    try:
-        exit_code = asyncio.run(run_worker(url, watch=args.watch))
-    except KeyboardInterrupt:
-        raise SystemExit(130) from None
-
-    raise SystemExit(exit_code)
 
 
 if __name__ == "__main__":
