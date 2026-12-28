@@ -2,6 +2,7 @@ import asyncio
 from argparse import ArgumentParser
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from sys import stderr
 from uuid import UUID, uuid4
 
 from sklearn.ensemble import HistGradientBoostingClassifier  # pyright: ignore[reportMissingTypeStubs]
@@ -17,11 +18,13 @@ from app.async_queries import (
     resolve_event_source_alert,
     update_event_source_alert,
 )
-from app.database import create_database_engine
+from app.database import CONNECTION_ERRORS, create_database_engine
 from app.utils.sources import get_source, get_source_traffic, list_sources
 from ml.features import calculate_features
 from ml.model import load_model
 from ml.predict import predict_anomaly
+
+RECONNECT_SECONDS = 5
 
 
 async def analyze_source(
@@ -202,7 +205,14 @@ async def run_worker(model_path: Path, *, watch: bool = False) -> None:
             end_at = now.replace(second=0, microsecond=0)
 
             if last_end_at is None or end_at > last_end_at:
-                await analyze_sources(engine, model, threshold, model_hash, end_at)
+                try:
+                    await analyze_sources(engine, model, threshold, model_hash, end_at)
+                except CONNECTION_ERRORS as error:
+                    if not watch:
+                        raise
+                    print(f"Database unavailable: {type(error).__name__}", file=stderr)
+                    await asyncio.sleep(RECONNECT_SECONDS)
+                    continue
                 last_end_at = end_at
 
             if not watch:
