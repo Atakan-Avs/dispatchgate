@@ -973,22 +973,23 @@ limit :limit;
 
 
 @dataclass
-class LockEventSourceOutput:
+class LockActiveEventSourceOutput:
     source_id: Any | None
 
 
-async def lock_event_source(
+async def lock_active_event_source(
     conn: AsyncConnection, *, source_id: Any | None
-) -> DbOutput[LockEventSourceOutput]:
+) -> DbOutput[LockActiveEventSourceOutput]:
     result = await conn.execute(
         text("""select source_id
 from event_sources
 where source_id = :source_id
+    and is_active
 for update;
 """),
         {"source_id": source_id},
     )
-    return DbOutput(LockEventSourceOutput(*row) for row in result)  # type: ignore
+    return DbOutput(LockActiveEventSourceOutput(*row) for row in result)  # type: ignore
 
 
 @dataclass

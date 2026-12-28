@@ -32,6 +32,7 @@ from app.schemas import (
     EventSourceTimeline,
     EventSourceTraffic,
 )
+from app.utils.alerts import resolve_alert
 
 
 async def create_source(conn: ConnectionContext, name: str) -> EventSourceSummary:
@@ -254,6 +255,10 @@ async def update_source(
 
         if row is None:
             raise EventSourceNotFoundError()
+
+        if not is_active:
+            # Inactive sources are not analyzed, so nothing else would resolve it.
+            await resolve_alert(connection, source_id, datetime.now(UTC))
 
         return EventSourceSummary.model_validate(row, from_attributes=True)
 

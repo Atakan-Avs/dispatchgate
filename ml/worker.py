@@ -3,28 +3,27 @@ from argparse import ArgumentParser
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from sys import stderr
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sklearn.ensemble import HistGradientBoostingClassifier  # pyright: ignore[reportMissingTypeStubs]
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.async_queries import (
     has_newer_source_analysis,
-    insert_alert_notification,
-    insert_event_source_alert,
     insert_event_source_analysis,
     list_missing_source_analysis_minutes,
-    lock_event_source,
-    resolve_event_source_alert,
-    update_event_source_alert,
+    lock_active_event_source,
 )
 from app.database import CONNECTION_ERRORS, create_database_engine
+from app.utils.alerts import open_or_extend_alert, resolve_alert
 from app.utils.sources import get_source, get_source_traffic, list_sources
 from ml.features import calculate_features
 from ml.model import load_model
 from ml.predict import predict_anomaly
 
 RECONNECT_SECONDS = 5
+
+type Analysis = tuple[datetime, int, float, bool]
 
 
 async def analyze_source(
@@ -34,7 +33,7 @@ async def analyze_source(
     source_id: UUID,
     *,
     end_at: datetime | None = None,
-) -> tuple[datetime, int, float, bool] | None:
+) -> Analysis | None:
     if end_at is None:
         end_at = datetime.now(UTC).replace(second=0, microsecond=0)
     minute = end_at - timedelta(minutes=1)
@@ -62,11 +61,61 @@ async def analyze_source(
         if row.event_count < 0:
             raise ValueError("Invalid event count.")
 
-    history = [row.event_count for row in traffic[:-1]]
-    features = calculate_features(traffic[-1].event_count, history)
+    *history, current = [row.event_count for row in traffic]
+
+    features = calculate_features(current, history)
     score, is_anomaly = predict_anomaly(model, threshold, features)
 
     return minute, features.event_count, score, is_anomaly
+
+
+async def save_analysis(
+    engine: AsyncEngine,
+    source_id: UUID,
+    analysis: Analysis,
+    threshold: float,
+    model_hash: str,
+) -> bool:
+    """Save an analysis with its alert change; return False if it was skipped."""
+    minute, event_count, score, is_anomaly = analysis
+
+    async with engine.begin() as connection:
+        locked = await lock_active_event_source(connection, source_id=source_id)
+        if next(locked.all(), None) is None:
+            return False
+
+        inserted = await insert_event_source_analysis(
+            connection,
+            source_id=source_id,
+            minute=minute,
+            event_count=event_count,
+            score=score,
+            threshold=threshold,
+            is_anomaly=is_anomaly,
+            model_hash=model_hash,
+        )
+        if next(inserted.all(), None) is None:
+            return False
+
+        newer = await has_newer_source_analysis(
+            connection,
+            source_id=source_id,
+            minute=minute,
+        )
+        row = next(newer.all(), None)
+
+        if row is None or row.has_newer_analysis is None:
+            raise ValueError("Invalid analysis state.")
+
+        if row.has_newer_analysis:
+            return True
+
+        if is_anomaly:
+            await open_or_extend_alert(connection, source_id, minute)
+        else:
+            await resolve_alert(connection, source_id, minute)
+
+    return True
 
 
 async def analyze_sources(
@@ -110,75 +159,17 @@ async def analyze_sources(
                 if result is None:
                     continue
 
-                minute, event_count, score, is_anomaly = result
+                saved = await save_analysis(
+                    engine,
+                    source.source_id,
+                    result,
+                    threshold,
+                    model_hash,
+                )
+                if not saved:
+                    continue
 
-                async with engine.begin() as connection:
-                    locked = await lock_event_source(
-                        connection,
-                        source_id=source.source_id,
-                    )
-                    if next(locked.all(), None) is None:
-                        continue
-
-                    inserted = await insert_event_source_analysis(
-                        connection,
-                        source_id=source.source_id,
-                        minute=minute,
-                        event_count=event_count,
-                        score=score,
-                        threshold=threshold,
-                        is_anomaly=is_anomaly,
-                        model_hash=model_hash,
-                    )
-                    if next(inserted.all(), None) is None:
-                        continue
-
-                    newer = await has_newer_source_analysis(
-                        connection,
-                        source_id=source.source_id,
-                        minute=minute,
-                    )
-                    row = next(newer.all(), None)
-
-                    if row is None or row.has_newer_analysis is None:
-                        raise ValueError("Invalid analysis state.")
-
-                    if not row.has_newer_analysis:
-                        if is_anomaly:
-                            updated = await update_event_source_alert(
-                                connection,
-                                source_id=source.source_id,
-                                minute=minute,
-                            )
-                            if next(updated.all(), None) is None:
-                                alert_id = uuid4()
-                                await insert_event_source_alert(
-                                    connection,
-                                    alert_id=alert_id,
-                                    source_id=source.source_id,
-                                    minute=minute,
-                                )
-                                await insert_alert_notification(
-                                    connection,
-                                    notification_id=uuid4(),
-                                    alert_id=alert_id,
-                                    notification_type="opened",
-                                )
-                        else:
-                            resolved = await resolve_event_source_alert(
-                                connection,
-                                source_id=source.source_id,
-                                minute=minute,
-                            )
-                            alert = next(resolved.all(), None)
-
-                            if alert is not None:
-                                await insert_alert_notification(
-                                    connection,
-                                    notification_id=uuid4(),
-                                    alert_id=alert.alert_id,
-                                    notification_type="resolved",
-                                )
+                minute, _, score, is_anomaly = result
 
                 print(
                     f"Source: {source.source_id} | "
