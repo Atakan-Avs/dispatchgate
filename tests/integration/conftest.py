@@ -39,14 +39,10 @@ def clean_database(database: Engine) -> Iterator[None]:
     assert database.url.username == "dispatchgate_test"
 
     with database.begin() as connection:
-        connection.execute(
-            text("TRUNCATE event_delivery_attempts, event_deliveries, events")
-        )
+        connection.execute(text("TRUNCATE event_sources CASCADE"))
 
     try:
         yield
     finally:
         with database.begin() as connection:
-            connection.execute(
-                text("TRUNCATE event_delivery_attempts, event_deliveries, events")
-            )
+            connection.execute(text("TRUNCATE event_sources CASCADE"))

@@ -11,6 +11,7 @@ class ErrorCode(StrEnum):
 
     EVENT_NOT_FOUND = "EVT1001"
     INCOMPLETE_EVENT_CURSOR = "EVT1002"
+    EVENT_ID_CONFLICT = "EVT1003"
 
     EVENT_SOURCE_NOT_FOUND = "SRC1001"
     EVENT_SOURCE_ALREADY_EXISTS = "SRC1002"
@@ -82,6 +83,15 @@ class IncompleteEventCursorError(AppError):
             code=ErrorCode.INCOMPLETE_EVENT_CURSOR,
             message="Both cursor parameters must be provided together.",
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+
+
+class EventIdConflictError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code=ErrorCode.EVENT_ID_CONFLICT,
+            message="Event ID is already used by a different event.",
+            status_code=status.HTTP_409_CONFLICT,
         )
 
 

@@ -71,6 +71,56 @@ def test_collect_does_not_duplicate_event(client: TestClient, database: Engine) 
     assert delivery_count == 1
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"event_type": "refund"},
+        {"occurred_at": "2026-12-12T12:00:01Z"},
+        {"payload": {"amount_minor": 1}},
+    ],
+)
+def test_collect_rejects_reused_event_id(
+    client: TestClient, change: dict[str, object]
+) -> None:
+    event: dict[str, object] = {
+        "event_id": str(uuid4()),
+        "event_type": "purchase",
+        "occurred_at": "2026-12-12T12:00:00Z",
+        "payload": {"amount_minor": 12990},
+    }
+    headers = {"X-API-Key": "c" * 43}
+
+    assert client.post("/v1/collect", json=event, headers=headers).status_code == 204
+
+    response = client.post("/v1/collect", json=event | change, headers=headers)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "EVT1003"
+
+
+def test_collect_rejects_event_id_of_another_source(client: TestClient) -> None:
+    management = {"X-API-Key": "m" * 43}
+    source = client.post(
+        "/v1/sources", json={"name": "other-source"}, headers=management
+    ).json()
+    api_key = client.post(
+        f"/v1/sources/{source['source_id']}/api-key", headers=management
+    ).json()["api_key"]
+    event: dict[str, object] = {
+        "event_id": str(uuid4()),
+        "event_type": "purchase",
+        "occurred_at": "2026-12-12T12:00:00Z",
+        "payload": {},
+    }
+
+    statuses = [
+        client.post("/v1/collect", json=event, headers={"X-API-Key": key}).status_code
+        for key in (api_key, api_key, "c" * 43)
+    ]
+
+    assert statuses == [204, 204, 409]
+
+
 def test_collect_handles_concurrent_duplicates(
     client: TestClient, database: Engine
 ) -> None:
