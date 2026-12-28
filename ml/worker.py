@@ -21,6 +21,10 @@ from ml.features import calculate_features
 from ml.model import load_model
 from ml.predict import predict_anomaly
 
+# Below this average the model has no training data and minute-to-minute noise
+# looks like an anomaly, so the minute is left unanalyzed.
+MIN_EVENTS_PER_MINUTE = 3
+
 RECONNECT_SECONDS = 5
 
 type Analysis = tuple[datetime, int, float, bool]
@@ -62,6 +66,9 @@ async def analyze_source(
             raise ValueError("Invalid event count.")
 
     *history, current = [row.event_count for row in traffic]
+
+    if sum(history) < MIN_EVENTS_PER_MINUTE * len(history):
+        return None
 
     features = calculate_features(current, history)
     score, is_anomaly = predict_anomaly(model, threshold, features)

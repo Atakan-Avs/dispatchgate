@@ -101,6 +101,22 @@ def get_alerts(client: TestClient, source_id: UUID) -> list[dict[str, str | None
     ).json()
 
 
+@pytest.mark.parametrize("rate", [0, 2])
+def test_low_traffic_is_not_analyzed(
+    client: TestClient,
+    database: Engine,
+    source_id: UUID,
+    seen: list[TrafficFeatures],
+    rate: int,
+) -> None:
+    start_at = LAST_MINUTE - timedelta(minutes=HISTORY_MINUTES)
+    add_events(database, source_id, start_at, HISTORY_MINUTES, rate)
+
+    assert not analyze(source_id)
+    assert seen == []
+    assert get_alerts(client, source_id) == []
+
+
 def test_alert_opens_once_and_resolves(
     client: TestClient,
     database: Engine,
