@@ -29,7 +29,7 @@ jobs:
       - name: Install dependencies
         run: |
           poetry env use python
-          poetry install --no-interaction
+          poetry install --with ml --no-interaction
 
       - name: Run checks
         run: ./check.sh
@@ -88,7 +88,7 @@ jobs:
       - name: Install dependencies
         run: |
           poetry env use python
-          poetry install --no-interaction
+          poetry install --with ml --no-interaction
 
       - name: Start test database
         run: docker compose -f compose.test.yaml up -d --wait --wait-timeout 120
