@@ -2,65 +2,103 @@
 
 A server-side event collector and delivery gateway.
 
-## Current scope
+## Features
 
-- FastAPI application with a health endpoint.
-- Automated code, formatting, type, and API checks.
+- Collects events per source, with API keys and rate limiting.
+- Delivers events to a webhook with retries, delivery history, and replay.
+- Detects traffic anomalies per source and sends alert notifications.
+- Dashboard for events, analyses, and alerts.
 
 ## Requirements
 
 - Python 3.14
 - Poetry 2.4
+- Docker, for PostgreSQL
+- Node.js 24, for the dashboard
 
 ## Setup
 
-Create the project environment with `poetry env use python3.14`.
+1. Create the environment with `poetry env use python3.14`.
+2. Install dependencies with `poetry install --with ml`.
+3. Copy `.env.example` to `.env`.
+4. Set two distinct API keys in `.env`:
+   - `DISPATCHGATE_COLLECTION_API_KEY`: required for event collection.
+   - `DISPATCHGATE_MANAGEMENT_API_KEY`: required for everything else.
 
-Install dependencies with `poetry install`.
+   Generate each key independently:
 
-## Run
+   `poetry run python -c "import secrets; print(secrets.token_urlsafe(32))"`
 
-Start the development server with:
+5. Start PostgreSQL:
 
-Before starting the API, configure two distinct API keys in `.env`:
+   `docker compose -p dispatchgate -f compose.yaml --env-file .env up -d --wait --wait-timeout 120 postgres`
 
-- `DISPATCHGATE_COLLECTION_API_KEY`: required for event collection.
-- `DISPATCHGATE_MANAGEMENT_API_KEY`: required for listing and replaying events.
-
-Generate each key independently using:
-
-`poetry run python -c "import secrets; print(secrets.token_urlsafe(32))"`
-
-Send the appropriate key through the `X-API-Key` header.
-Swagger UI supports API key authentication through Authorize.
-
-The local dashboard requires the management key.
-The health endpoint does not require authentication.
+6. Apply migrations with `poetry run alembic upgrade head`.
 
 Keep API keys private and never commit `.env`.
 
-`poetry run uvicorn app.main:app --reload`
+The local database is available at `127.0.0.1:55432`.
+Its data is stored in the `dispatchgate_postgres_data` Docker volume.
+
+## Run
+
+Start the API with `poetry run uvicorn app.main:app --reload`.
 
 `GET http://127.0.0.1:8000/health` returns HTTP 200 and `{"status": "ok"}`.
+Every other endpoint needs a key in the `X-API-Key` header.
+Swagger UI at `/docs` supports it through Authorize.
+
+Start the dashboard from `frontend` with `npm ci` and `npm run dev`.
+It asks for the management key.
+
+## Collect events
+
+`POST /v1/collect` accepts the collection key or the key of a source.
+Only events sent with a source key are analyzed for anomalies.
+
+Sending the same event again is safe and returns HTTP 204.
+Reusing its `event_id` for a different event returns HTTP 409.
+
+## Workers
+
+Each worker runs once by default and keeps running with `--watch`:
+
+- `poetry run python -m app.webhook_worker <url> --watch` delivers events.
+- `poetry run python -m app.notification_worker <url> --watch` delivers alerts.
+- `poetry run python -m ml.worker <model> --watch` analyzes source traffic.
+
+Deliveries can arrive more than once. Use the `Idempotency-Key` header to
+recognize repeats.
+
+### Webhook signatures
+
+Set `DISPATCHGATE_WEBHOOK_SIGNING_SECRET` to sign outgoing requests.
+`X-DispatchGate-Signature` is then `sha256=` followed by the hex HMAC-SHA256 of
+`<X-DispatchGate-Timestamp>.<raw request body>`.
+
+## Anomaly detection
+
+Train a model on synthetic traffic:
+
+1. `poetry run python -m ml.generate_dataset ml/data/traffic.csv`
+2. `poetry run python -m ml.features ml/data/traffic.csv ml/data/features.csv`
+3. `poetry run python -m ml.train ml/data/features.csv --model-output ml/models/anomaly_model.pkl`
+
+Model files are pickles, so load only files you created yourself.
+
+A source is analyzed once it is four hours old. Rate-limited requests count as
+traffic. Minutes are skipped while the source averages fewer than 3 events per
+minute over the previous four hours.
 
 ## Checks
 
-Run `./check.sh` from the project directory.
+Run `./check.sh` for Poetry validation, Ruff, Pyright, and unit tests.
 
-This runs Poetry validation, Ruff linting and formatting checks,
-Pyright strict type checking, and pytest.
+Integration tests use a separate, disposable database on port 55433:
 
-## Local database
+1. `docker compose -f compose.test.yaml up -d --wait`
+2. Apply migrations with the `DISPATCHGATE_DB_*` values from `compose.test.yaml`.
+3. `poetry run python -m pytest tests/integration`
 
-On first setup, copy `.env.example` to `.env`.
-
-Start PostgreSQL with:
-
-`docker compose -p dispatchgate -f compose.yaml --env-file .env up -d --wait --wait-timeout 120 postgres`
-
-Check its status with:
-
-`docker compose -p dispatchgate -f compose.yaml --env-file .env ps`
-
-The local database is available at `127.0.0.1:55432`.
-Its data is stored in the `dispatchgate_postgres_data` Docker volume.
+After changing a file in `queries`, run `./gensql.sh` to regenerate
+`app/async_queries.py`. It needs a migrated database.
