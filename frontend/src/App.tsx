@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import EventDetail from './EventDetail'
 import SourceAnalyses from './SourceAnalyses'
 import SourceAlerts from './SourceAlerts'
 
@@ -31,6 +32,7 @@ function EventDashboard({ apiKey }: { apiKey: string }) {
   const [error, setError] = useState<string | null>(null)
   const [refreshCount, setRefreshCount] = useState(0)
   const [deliveryStatus, setDeliveryStatus] = useState('all')
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null)
 
   function refreshEvents() {
     setError(null)
@@ -77,6 +79,19 @@ function EventDashboard({ apiKey }: { apiKey: string }) {
     void loadEvents()
     return () => controller.abort()
   }, [apiKey, deliveryStatus, refreshCount])
+
+  if (selectedEventId !== null) {
+    return (
+      <EventDetail
+        apiKey={apiKey}
+        eventId={selectedEventId}
+        onBack={() => {
+          setSelectedEventId(null)
+          refreshEvents()
+        }}
+      />
+    )
+  }
 
   return (
     <>
@@ -134,7 +149,15 @@ function EventDashboard({ apiKey }: { apiKey: string }) {
             <tbody>
               {events.map((event) => (
                 <tr key={event.event_id}>
-                  <td>{event.event_type}</td>
+                  <td>
+                    <button
+                      className="event-link"
+                      type="button"
+                      onClick={() => setSelectedEventId(event.event_id)}
+                    >
+                      {event.event_type}
+                    </button>
+                  </td>
                   <td>{formatTime(event.received_at)}</td>
                   <td data-status={event.delivery_status}>
                     {event.delivery_status === null
