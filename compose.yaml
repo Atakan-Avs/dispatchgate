@@ -82,7 +82,7 @@ services:
 
   webhook-worker:
     <<: *webhook-worker
-    command: ["python", "-m", "app.webhook_worker", "${DISPATCHGATE_WEBHOOK_URL:-}", "--watch"]
+    command: ["python", "-m", "app.webhook_worker", "${DISPATCHGATE_WEBHOOK_URL:-}", "--watch", "--concurrency", "10"]
 
   notification-worker:
     <<: *webhook-worker

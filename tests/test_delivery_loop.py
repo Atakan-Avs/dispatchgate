@@ -39,11 +39,54 @@ def sleep(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 def test_watch_survives_connection_error(sleep: AsyncMock) -> None:
     deliver_one = AsyncMock(side_effect=[make_connection_error(), 0, StopLoop])
 
-    with pytest.raises(StopLoop):
+    with pytest.RaisesGroup(StopLoop):
         run(deliver_one, watch=True)
 
     assert deliver_one.await_count == 3
     sleep.assert_awaited_once_with(delivery.RECONNECT_SECONDS)
+
+
+def test_watch_delivers_concurrently() -> None:
+    barrier = asyncio.Barrier(3)
+
+    async def deliver_one(*_: object) -> int:
+        async with asyncio.timeout(5):
+            await barrier.wait()
+        raise StopLoop
+
+    with pytest.RaisesGroup(StopLoop, StopLoop, StopLoop):
+        asyncio.run(
+            delivery.run_worker(
+                deliver_one,
+                URL("https://example.test/webhook"),
+                watch=True,
+                idle_message="Nothing is due.",
+                concurrency=3,
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--watch", "--concurrency", "0"],
+        ["--watch", "--concurrency", "21"],
+        ["--concurrency", "2"],
+    ],
+)
+def test_command_rejects_invalid_concurrency(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    arguments: list[str],
+) -> None:
+    deliver_one = AsyncMock()
+    monkeypatch.setattr("sys.argv", ["worker", "https://example.test", *arguments])
+
+    with pytest.raises(SystemExit, match="2"):
+        delivery.run_command(deliver_one, description="", idle_message="")
+
+    assert "--concurrency" in capsys.readouterr().err
+    deliver_one.assert_not_awaited()
 
 
 def test_single_run_reports_connection_error() -> None:
