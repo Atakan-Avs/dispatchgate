@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from app.config import ApiKeySettings, RateLimitSettings
 from app.database import lifespan as database_lifespan
 from app.err import AppError, app_error, validation_error
-from app.routers import events, health, sources
+from app.routers import events, health, metrics, sources
 from app.utils.rejections import rejection_recorder
 
 
@@ -32,5 +32,6 @@ app = FastAPI(
     },
 )
 app.include_router(health.router)
+app.include_router(metrics.router)
 app.include_router(events.router)
 app.include_router(sources.router)
