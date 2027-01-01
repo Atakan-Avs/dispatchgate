@@ -72,6 +72,8 @@ class RateLimitSettings(BaseSettings):
 
     rate_limit_requests: int = Field(default=100, ge=1)
     rate_limit_window_seconds: int = Field(default=60, ge=1)
+    redis_host: str = Field(default="127.0.0.1", min_length=1)
+    redis_port: int = Field(default=6379, ge=1, le=65535)
 
 
 class WebhookSettings(BaseSettings):

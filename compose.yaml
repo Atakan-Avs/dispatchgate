@@ -10,6 +10,8 @@ x-app: &app
   environment: &app-environment
     DISPATCHGATE_DB_HOST: postgres
     DISPATCHGATE_DB_PORT: "5432"
+    DISPATCHGATE_REDIS_HOST: redis
+    DISPATCHGATE_REDIS_PORT: "6379"
   depends_on: &after-migrations
     migrate:
       condition: service_completed_successfully
@@ -40,6 +42,18 @@ services:
       retries: 5
       start_period: 10s
 
+  redis:
+    image: redis:8.12.2
+    # The counts last one minute, so they are not saved to disk.
+    command: ["redis-server", "--save", ""]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   migrate:
     <<: *app
     command: ["alembic", "upgrade", "head"]
@@ -51,6 +65,10 @@ services:
     <<: *app
     ports:
       - "127.0.0.1:8000:8000"
+    depends_on:
+      <<: *after-migrations
+      redis:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
