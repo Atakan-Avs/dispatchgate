@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_en
 from app.config import Settings
 
 CONNECTION_ERRORS = (InterfaceError, OperationalError)
+POOL_SIZE = 20
 
 
 @asynccontextmanager
@@ -29,7 +30,7 @@ def create_database_engine() -> AsyncEngine:
         hide_parameters=True,
         # Overflow connections are closed when returned, so under load the API
         # would keep reconnecting. Keep every connection in the pool instead.
-        pool_size=20,
+        pool_size=POOL_SIZE,
         max_overflow=0,
     )
 

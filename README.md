@@ -113,8 +113,12 @@ Each worker runs once by default and keeps running with `--watch`:
 - `poetry run python -m app.notification_worker <url> --watch` delivers alerts.
 - `poetry run python -m ml.worker <model> --watch` analyzes source traffic.
 
-Deliveries can arrive more than once. Use the `Idempotency-Key` header to
-recognize repeats.
+The two delivery workers send one request at a time. Add `--concurrency <n>`, up to
+20, to send several at once, so a slow response does not hold up the queue. The
+Docker webhook worker uses 10.
+
+Deliveries can arrive more than once and out of order. Use the `Idempotency-Key`
+header to recognize repeats.
 
 `GET /v1/events/{event_id}/attempts` lists every recorded delivery attempt,
 oldest first. `replay_generation` increases each time the event is replayed.
@@ -163,6 +167,9 @@ To repeat it, use an empty database, because the events are stored. Export
 
 1. `DISPATCHGATE_RATE_LIMIT_REQUESTS=1000000 poetry run uvicorn app.main:app --port 8001`
 2. `poetry run python -m benchmarks.collection --requests 3000 --concurrency 10`
+
+On the same laptop, one webhook worker delivered 15 events per second to a receiver
+that takes 50 ms to respond, and about 106 per second with `--concurrency 10`.
 
 ## Checks
 
