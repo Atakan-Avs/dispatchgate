@@ -10,7 +10,7 @@ set
     last_http_status = :last_http_status,
     failed_at = case when cast(:retry_seconds as integer) is null then current_timestamp end
 where event_id = :event_id
-    and destination = 'webhook'
+    and destination = :destination
     and status = 'pending'
     and attempt_count = :attempt_count
     and replay_generation = :replay_generation

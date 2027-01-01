@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx2 import URL, AsyncClient, MockTransport, Request, Response
+from httpx2 import AsyncClient, MockTransport, Request, Response
 from sqlalchemy import Engine, text
 
 from app.async_queries import claim_webhook_delivery, mark_webhook_delivered
@@ -40,9 +40,7 @@ def test_worker_delivers_webhook(client: TestClient, database: Engine) -> None:
 
         try:
             async with AsyncClient(transport=MockTransport(handler)) as http_client:
-                return await deliver_one(
-                    engine, http_client, URL("https://example.test/webhook")
-                )
+                return await deliver_one(engine, http_client)
         finally:
             await engine.dispose()
 
@@ -116,9 +114,7 @@ def test_worker_retries_failed_webhook(
 
         try:
             async with AsyncClient(transport=MockTransport(handler)) as http_client:
-                return await deliver_one(
-                    engine, http_client, URL("https://example.test/webhook")
-                )
+                return await deliver_one(engine, http_client)
         finally:
             await engine.dispose()
 
@@ -186,9 +182,7 @@ def test_worker_delivers_after_retry(client: TestClient, database: Engine) -> No
 
         try:
             async with AsyncClient(transport=MockTransport(handler)) as http_client:
-                return await deliver_one(
-                    engine, http_client, URL("https://example.test/webhook")
-                )
+                return await deliver_one(engine, http_client)
         finally:
             await engine.dispose()
 
@@ -276,9 +270,7 @@ def test_worker_stops_after_max_attempts(client: TestClient, database: Engine) -
 
         try:
             async with AsyncClient(transport=MockTransport(handler)) as http_client:
-                return await deliver_one(
-                    engine, http_client, URL("https://example.test/webhook")
-                )
+                return await deliver_one(engine, http_client)
         finally:
             await engine.dispose()
 
@@ -358,13 +350,12 @@ def test_workers_do_not_claim_same_delivery(client: TestClient) -> None:
 
     async def run() -> None:
         engine = create_database_engine()
-        url = URL("https://example.test/webhook")
 
         try:
             async with AsyncClient(transport=MockTransport(handler)) as http_client:
                 results = await asyncio.gather(
-                    deliver_one(engine, http_client, url),
-                    deliver_one(engine, http_client, url),
+                    deliver_one(engine, http_client),
+                    deliver_one(engine, http_client),
                 )
 
             assert results.count(0) == 1
@@ -424,6 +415,7 @@ def test_worker_recovers_expired_claim(client: TestClient, database: Engine) -> 
                 result = await mark_webhook_delivered(
                     connection,
                     event_id=event_id,
+                    destination="webhook",
                     attempt_count=1,
                     replay_generation=0,
                 )
@@ -432,6 +424,7 @@ def test_worker_recovers_expired_claim(client: TestClient, database: Engine) -> 
                 result = await mark_webhook_delivered(
                     connection,
                     event_id=event_id,
+                    destination="webhook",
                     attempt_count=2,
                     replay_generation=0,
                 )
@@ -479,9 +472,7 @@ def test_worker_fails_expired_final_claim(client: TestClient, database: Engine) 
 
         try:
             async with AsyncClient(transport=MockTransport(handler)) as http_client:
-                return await deliver_one(
-                    engine, http_client, URL("https://example.test/webhook")
-                )
+                return await deliver_one(engine, http_client)
         finally:
             await engine.dispose()
 

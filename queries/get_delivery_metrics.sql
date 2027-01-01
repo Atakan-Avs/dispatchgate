@@ -7,5 +7,4 @@ select
         ) as double precision
     ) as oldest_delay_seconds
 from event_deliveries
-where destination = 'webhook'
-    and status = 'pending';
+where status = 'pending';

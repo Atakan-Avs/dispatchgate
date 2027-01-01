@@ -1,4 +1,5 @@
 import asyncio
+from functools import partial
 from random import randint
 from sys import stderr
 
@@ -10,7 +11,7 @@ from app.async_queries import (
     mark_alert_notification_delivered,
     record_alert_notification_failure,
 )
-from app.utils.delivery import run_command
+from app.utils.delivery import create_parser, parse_args, parse_url, run_command
 from app.webhook_worker import parse_retry_after
 
 MAX_ATTEMPTS = 3
@@ -134,9 +135,13 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
 
 
 def main() -> None:
+    parser = create_parser("Send queued DispatchGate alert notifications.")
+    parser.add_argument("webhook_url", type=parse_url)
+    args = parse_args(parser)
+
     run_command(
-        deliver_one,
-        description="Send queued DispatchGate alert notifications.",
+        partial(deliver_one, url=args.webhook_url),
+        args,
         idle_message="No alert notification is due.",
     )
 

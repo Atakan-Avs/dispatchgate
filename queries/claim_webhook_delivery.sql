@@ -1,17 +1,20 @@
 with candidate as (
     select
-        event_id,
-        destination,
-        attempt_count >= :max_attempts as exhausted
-    from event_deliveries
-    where destination = 'webhook'
-        and status = 'pending'
-        and next_attempt_at <= current_timestamp
+        due.event_id,
+        due.destination,
+        due.attempt_count >= :max_attempts as exhausted,
+        destination.url
+    from event_deliveries as due
+    join webhook_destinations as destination
+        on destination.name = due.destination
+    where due.status = 'pending'
+        and due.next_attempt_at <= current_timestamp
     order by
-        next_attempt_at,
-        event_id
+        due.next_attempt_at,
+        due.event_id,
+        due.destination
     limit 1
-    for update skip locked
+    for update of due skip locked
 )
 update event_deliveries as delivery
 set
@@ -46,6 +49,8 @@ where delivery.event_id = candidate.event_id
 returning
     delivery.status,
     delivery.event_id,
+    delivery.destination,
+    candidate.url,
     delivery.attempt_count,
     delivery.replay_generation,
     event.event_type,

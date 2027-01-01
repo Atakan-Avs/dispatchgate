@@ -1,4 +1,5 @@
 select
+    destination,
     replay_generation,
     attempt_count,
     started_at,
@@ -8,8 +9,8 @@ select
     error_type
 from event_delivery_attempts
 where event_id = :event_id
-    and destination = 'webhook'
 order by
+    destination,
     replay_generation,
     attempt_count
 limit :limit

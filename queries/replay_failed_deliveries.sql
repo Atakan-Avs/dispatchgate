@@ -8,6 +8,4 @@ set
     failed_at = null,
     replay_generation = replay_generation + 1
 where event_id = :event_id
-    and destination = 'webhook'
-    and status = 'failed'
-returning event_id;
+    and status = 'failed';

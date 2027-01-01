@@ -2,7 +2,6 @@ import asyncio
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from httpx2 import URL
 from sqlalchemy.exc import OperationalError
 
 from app.utils import delivery
@@ -20,7 +19,6 @@ def run(deliver_one: AsyncMock, *, watch: bool) -> int:
     return asyncio.run(
         delivery.run_worker(
             deliver_one,
-            URL("https://example.test/webhook"),
             watch=watch,
             idle_message="Nothing is due.",
         )
@@ -58,7 +56,6 @@ def test_watch_delivers_concurrently() -> None:
         asyncio.run(
             delivery.run_worker(
                 deliver_one,
-                URL("https://example.test/webhook"),
                 watch=True,
                 idle_message="Nothing is due.",
                 concurrency=3,
@@ -79,14 +76,12 @@ def test_command_rejects_invalid_concurrency(
     capsys: pytest.CaptureFixture[str],
     arguments: list[str],
 ) -> None:
-    deliver_one = AsyncMock()
-    monkeypatch.setattr("sys.argv", ["worker", "https://example.test", *arguments])
+    monkeypatch.setattr("sys.argv", ["worker", *arguments])
 
     with pytest.raises(SystemExit, match="2"):
-        delivery.run_command(deliver_one, description="", idle_message="")
+        delivery.parse_args(delivery.create_parser(""))
 
     assert "--concurrency" in capsys.readouterr().err
-    deliver_one.assert_not_awaited()
 
 
 def test_single_run_reports_connection_error() -> None:

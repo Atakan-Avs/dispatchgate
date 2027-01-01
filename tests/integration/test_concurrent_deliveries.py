@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx2 import URL, AsyncClient, MockTransport, Request, Response
+from httpx2 import AsyncClient, MockTransport, Request, Response
 from sqlalchemy import Engine, text
 
 from app.utils import delivery
@@ -58,7 +58,6 @@ def test_concurrent_deliveries_send_each_event_once(
         worker = asyncio.create_task(
             delivery.run_worker(
                 deliver_one,
-                URL("https://example.test/webhook"),
                 watch=True,
                 idle_message="",
                 concurrency=5,
