@@ -18,6 +18,12 @@ const dateTime = new Intl.DateTimeFormat('en-GB', {
   timeStyle: 'short',
 })
 
+function roundStep(value: number) {
+  const magnitude = 10 ** Math.floor(Math.log10(value))
+  const factor = [1, 2, 5].find((factor) => factor * magnitude >= value) ?? 10
+  return factor * magnitude
+}
+
 export default function TimelineChart({
   points,
 }: {
@@ -37,8 +43,9 @@ export default function TimelineChart({
     ...points.map((point) => point.event_count),
   )
 
-  const step = Math.max(1, Math.ceil(maxEvents / 4))
-  const maximum = step * 4
+  const step = roundStep(Math.max(1, maxEvents / 4))
+  const intervals = Math.ceil(maxEvents / step)
+  const maximum = step * intervals
 
   const x = (index: number) =>
     left + (index / Math.max(1, points.length - 1)) * (right - left)
@@ -51,7 +58,7 @@ export default function TimelineChart({
     .join(' ')
 
   const ticks = Array.from(
-    { length: 5 },
+    { length: intervals + 1 },
     (_, index) => index * step,
   )
 
@@ -209,7 +216,7 @@ export default function TimelineChart({
         <span><i className="legend-traffic" />Event traffic</span>
         <span><i className="legend-anomaly" />Anomaly</span>
         <span><i className="legend-unanalysed" />Not analyzed</span>
-        <span>Local time</span>
+        <span>Times are local</span>
       </div>
     </div>
   )

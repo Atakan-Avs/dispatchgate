@@ -97,18 +97,9 @@ function EventDashboard({ apiKey }: { apiKey: string }) {
     <>
       <header className="page-header">
         <h1>Events</h1>
-        <p>Monitor incoming events and webhook deliveries.</p>
       </header>
 
       <div className="toolbar">
-        <button
-          type="button"
-          onClick={refreshEvents}
-          disabled={events === null && !error}
-        >
-          Refresh
-        </button>
-
         <label>
           Webhook status{' '}
           <select
@@ -121,6 +112,15 @@ function EventDashboard({ apiKey }: { apiKey: string }) {
             <option value="failed">Failed</option>
           </select>
         </label>
+
+        <button
+          className="toolbar-end"
+          type="button"
+          onClick={refreshEvents}
+          disabled={events === null && !error}
+        >
+          Refresh
+        </button>
       </div>
 
       {error && <p role="alert">{error}</p>}
@@ -142,7 +142,7 @@ function EventDashboard({ apiKey }: { apiKey: string }) {
                 <th scope="col">Event</th>
                 <th scope="col">Received at</th>
                 <th scope="col">Webhook status</th>
-                <th scope="col">Attempts</th>
+                <th className="number" scope="col">Attempts</th>
                 <th scope="col">Next attempt</th>
               </tr>
             </thead>
@@ -159,12 +159,14 @@ function EventDashboard({ apiKey }: { apiKey: string }) {
                     </button>
                   </td>
                   <td>{formatTime(event.received_at)}</td>
-                  <td data-status={event.delivery_status}>
-                    {event.delivery_status === null
-                      ? 'No delivery record'
-                      : statusLabels[event.delivery_status]}
+                  <td>
+                    <span className="status" data-status={event.delivery_status}>
+                      {event.delivery_status === null
+                        ? 'No delivery record'
+                        : statusLabels[event.delivery_status]}
+                    </span>
                   </td>
-                  <td>{event.attempt_count ?? '—'}</td>
+                  <td className="number">{event.attempt_count ?? '—'}</td>
                   <td>{formatTime(event.next_attempt_at)}</td>
                 </tr>
               ))}
@@ -188,7 +190,10 @@ function Dashboard({
   return (
     <div className="dashboard">
       <aside className="sidebar">
-        <div className="brand">DispatchGate</div>
+        <div className="brand">
+          <img src="/favicon.svg" alt="" />
+          DispatchGate
+        </div>
 
         <nav aria-label="Main navigation">
           <button
@@ -246,8 +251,10 @@ export default function App() {
 
   return (
     <main className="login">
-      <h1>DispatchGate</h1>
-      <p>Enter your management API key to continue.</p>
+      <h1 className="brand">
+        <img src="/favicon.svg" alt="" />
+        DispatchGate
+      </h1>
 
       <form
         onSubmit={(event) => {
@@ -270,7 +277,7 @@ export default function App() {
           />
         </label>
 
-        <button type="submit" disabled={!draftKey.trim()}>
+        <button className="primary" type="submit" disabled={!draftKey.trim()}>
           Connect
         </button>
       </form>

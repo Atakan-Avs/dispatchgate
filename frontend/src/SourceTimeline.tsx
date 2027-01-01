@@ -87,10 +87,7 @@ export default function SourceTimeline({
   return (
     <section className="analysis-panel timeline-panel" aria-labelledby="traffic-timeline">
       <header className="analysis-panel-header timeline-header">
-        <div>
-          <h2 id="traffic-timeline">Traffic &amp; Anomalies</h2>
-          <p>Event volume and historical anomaly results.</p>
-        </div>
+        <h2 id="traffic-timeline">Traffic and anomalies</h2>
 
         <div className="timeline-range" role="group" aria-label="Time range">
           {[1, 6, 24].map((range) => (

@@ -218,10 +218,9 @@ export default function SourceAlerts({ apiKey }: { apiKey: string }) {
     <>
       <header className="page-header">
         <h1>Alerts</h1>
-        <p>Track detected anomalies and their resolution.</p>
       </header>
 
-      <div className="toolbar analysis-toolbar">
+      <div className="toolbar">
         <label>
           Source
           <select
@@ -252,7 +251,7 @@ export default function SourceAlerts({ apiKey }: { apiKey: string }) {
         </label>
 
         <button
-          className="analysis-refresh"
+          className="toolbar-end"
           type="button"
           onClick={refresh}
           disabled={sources === null && !sourceError}
@@ -311,7 +310,7 @@ export default function SourceAlerts({ apiKey }: { apiKey: string }) {
                     <tr key={alert.alert_id}>
                       <td>
                         <span
-                          className="analysis-status"
+                          className="status"
                           data-status={alert.resolved_at === null ? 'open' : 'resolved'}
                         >
                           {alert.resolved_at === null ? 'Open' : 'Resolved'}

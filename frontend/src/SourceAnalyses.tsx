@@ -205,11 +205,10 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
   return (
     <>
       <header className="page-header">
-        <h1>Source analyses</h1>
-        <p>Monitor event traffic and detected anomalies.</p>
+        <h1>Analyses</h1>
       </header>
 
-      <div className="toolbar analysis-toolbar">
+      <div className="toolbar">
         <label>
           Source
           <select
@@ -240,7 +239,7 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
         </label>
 
         <button
-          className="analysis-refresh"
+          className="toolbar-end"
           type="button"
           onClick={refresh}
           disabled={sources === null && !sourceError}
@@ -270,7 +269,6 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
         <section className="analysis-panel" aria-labelledby="analysis-history">
           <header className="analysis-panel-header">
             <h2 id="analysis-history">Analysis history</h2>
-            <p>Historical analysis results for the selected source.</p>
           </header>
 
           {analysisError && (
@@ -301,9 +299,9 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
                 <thead>
                   <tr>
                     <th scope="col">Minute</th>
-                    <th scope="col">Events</th>
-                    <th scope="col">Score</th>
-                    <th scope="col">Threshold</th>
+                    <th className="number" scope="col">Events</th>
+                    <th className="number" scope="col">Score</th>
+                    <th className="number" scope="col">Threshold</th>
                     <th scope="col">Status</th>
                   </tr>
                 </thead>
@@ -311,12 +309,12 @@ export default function SourceAnalyses({ apiKey }: { apiKey: string }) {
                   {analyses.map((analysis) => (
                     <tr key={analysis.minute}>
                       <td>{dateTime.format(new Date(analysis.minute))}</td>
-                      <td>{analysis.event_count}</td>
-                      <td>{analysis.score.toFixed(4)}</td>
-                      <td>{analysis.threshold.toFixed(4)}</td>
+                      <td className="number">{analysis.event_count}</td>
+                      <td className="number">{analysis.score.toFixed(4)}</td>
+                      <td className="number">{analysis.threshold.toFixed(4)}</td>
                       <td>
                         <span
-                          className="analysis-status"
+                          className="status"
                           data-status={analysis.is_anomaly ? 'anomaly' : 'normal'}
                         >
                           {analysis.is_anomaly ? 'Anomaly' : 'Normal'}
