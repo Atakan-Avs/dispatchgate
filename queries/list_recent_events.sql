@@ -11,9 +11,20 @@ select
     delivery.last_http_status,
     delivery.failed_at
 from events as event
-left join event_deliveries as delivery
-    on delivery.event_id = event.event_id
-    and delivery.destination = 'webhook'
+-- An event has one delivery per destination. Show the one that needs attention.
+left join lateral (
+    select *
+    from event_deliveries
+    where event_id = event.event_id
+    order by
+        case status
+            when 'failed' then 1
+            when 'pending' then 2
+            else 3
+        end,
+        destination
+    limit 1
+) as delivery on true
 where (
     cast(:delivery_status as text) = 'all'
     or delivery.status = :delivery_status

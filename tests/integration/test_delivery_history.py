@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx2 import URL, AsyncClient, MockTransport, Request, Response
+from httpx2 import AsyncClient, MockTransport, Request, Response
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError
 
@@ -59,11 +59,7 @@ def test_delivery_attempt_history(
 
         try:
             async with AsyncClient(transport=MockTransport(handler)) as http_client:
-                return await deliver_one(
-                    engine,
-                    http_client,
-                    URL("https://example.test/webhook"),
-                )
+                return await deliver_one(engine, http_client)
         finally:
             await engine.dispose()
 
@@ -120,11 +116,7 @@ def test_delivery_history_survives_replay(client: TestClient, database: Engine) 
 
         try:
             async with AsyncClient(transport=MockTransport(handler)) as http_client:
-                return await deliver_one(
-                    engine,
-                    http_client,
-                    URL("https://example.test/webhook"),
-                )
+                return await deliver_one(engine, http_client)
         finally:
             await engine.dispose()
 
@@ -270,11 +262,7 @@ def test_stale_claim_does_not_record_history(
 
         try:
             async with AsyncClient(transport=MockTransport(handler)) as http_client:
-                return await deliver_one(
-                    engine,
-                    http_client,
-                    URL("https://example.test/webhook"),
-                )
+                return await deliver_one(engine, http_client)
         finally:
             await engine.dispose()
 
@@ -354,11 +342,7 @@ def test_history_insert_failure_rolls_back_delivery(
         try:
             async with AsyncClient(transport=MockTransport(handler)) as http_client:
                 with pytest.raises(IntegrityError, match="pk_event_delivery_attempts"):
-                    await deliver_one(
-                        engine,
-                        http_client,
-                        URL("https://example.test/webhook"),
-                    )
+                    await deliver_one(engine, http_client)
         finally:
             await engine.dispose()
 

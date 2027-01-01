@@ -11,7 +11,7 @@ insert into event_delivery_attempts (
 )
 values (
     :event_id,
-    'webhook',
+    :destination,
     :replay_generation,
     :attempt_count,
     :started_at,

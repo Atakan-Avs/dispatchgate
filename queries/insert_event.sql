@@ -15,13 +15,18 @@ with new_event as (
     )
     on conflict (event_id) do nothing
     returning event_id
+),
+new_deliveries as (
+    insert into event_deliveries (
+        event_id,
+        destination
+    )
+    select
+        new_event.event_id,
+        destination.name
+    from new_event
+    cross join webhook_destinations as destination
+    where destination.is_active
 )
-insert into event_deliveries (
-    event_id,
-    destination
-)
-select
-    event_id,
-    'webhook'
-from new_event
-returning event_id;
+select event_id
+from new_event;

@@ -5,7 +5,7 @@ A server-side event collector and delivery gateway.
 ## Features
 
 - Collects events per source, with API keys and rate limiting.
-- Delivers events to a webhook with retries, delivery history, and replay.
+- Delivers events to one or more webhooks with retries, delivery history, and replay.
 - Detects traffic anomalies per source and sends alert notifications.
 - Dashboard for events, analyses, and alerts.
 
@@ -26,12 +26,12 @@ flowchart LR
     db <--> webhook[Webhook worker]
     db <--> ml[ML worker]
     db <--> notification[Notification worker]
-    webhook -->|events| receiver[Webhook receiver]
+    webhook -->|events| receiver[Webhook receivers]
     notification -->|alerts| receiver
 ```
 
-- An event and its pending delivery are saved in one transaction, so an accepted
-  event always has a delivery to send.
+- An event and its pending deliveries, one per destination, are saved in one
+  transaction. Each destination has its own status and retries.
 - PostgreSQL is also the queue. Workers claim rows with `FOR UPDATE SKIP LOCKED`,
   so several can run at once, and a claim expires if its worker stops.
 - Redis counts requests per source, so several API processes share one limit. If
@@ -53,8 +53,9 @@ The dashboard is at `http://127.0.0.1:8080` and asks for the management key.
 The API is at `http://127.0.0.1:8000`. The first build also trains the anomaly
 model, so it takes longer than later ones.
 
-Webhooks are not sent by default. To deliver them, set
-`DISPATCHGATE_WEBHOOK_URL` in `.env` and add the `webhooks` profile:
+Webhooks are not sent by default. To deliver events, add a
+[destination](#webhook-destinations) and start the `webhooks` profile. Set
+`DISPATCHGATE_WEBHOOK_URL` in `.env` to also send alerts:
 
 `docker compose --profile webhooks up --build`
 
@@ -112,7 +113,7 @@ Reusing its `event_id` for a different event returns HTTP 409.
 
 Each worker runs once by default and keeps running with `--watch`:
 
-- `poetry run python -m app.webhook_worker <url> --watch` delivers events.
+- `poetry run python -m app.webhook_worker --watch` delivers events.
 - `poetry run python -m app.notification_worker <url> --watch` delivers alerts.
 - `poetry run python -m ml.worker <model> --watch` analyzes source traffic.
 
@@ -124,7 +125,27 @@ Deliveries can arrive more than once and out of order. Use the `Idempotency-Key`
 header to recognize repeats.
 
 `GET /v1/events/{event_id}/attempts` lists every recorded delivery attempt,
-oldest first. `replay_generation` increases each time the event is replayed.
+oldest first for each destination. `replay_generation` increases each time the
+event is replayed. A replay only sends to the destinations that failed.
+
+### Webhook destinations
+
+Every new event is delivered to all active destinations. Add one with the
+management key:
+
+```bash
+curl http://127.0.0.1:8000/v1/destinations -H "X-API-Key: $MANAGEMENT_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "accounting", "url": "https://example.com/events"}'
+```
+
+`GET /v1/destinations` lists them. `PATCH /v1/destinations/{name}` changes the
+`url` or `is_active`. An inactive destination gets no new events, but deliveries
+that are already queued are still sent. Events collected before a destination was
+added are not sent to it.
+
+Deliveries created before destinations existed belong to one named `webhook`. Add
+a destination with that name to send the ones that are still pending.
 
 ### Webhook signatures
 

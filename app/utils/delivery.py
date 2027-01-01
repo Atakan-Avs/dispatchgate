@@ -1,7 +1,7 @@
 """Shared command and polling loop of the webhook delivery workers."""
 
 import asyncio
-from argparse import ArgumentParser
+from argparse import ArgumentParser, ArgumentTypeError, Namespace
 from collections.abc import Awaitable, Callable
 from sys import stderr
 
@@ -16,15 +16,15 @@ from app.utils.signature import WebhookSignature
 IDLE_SECONDS = 1
 RECONNECT_SECONDS = 5
 
-type DeliverOne = Callable[[AsyncEngine, AsyncClient, URL], Awaitable[int | None]]
+type DeliverOne = Callable[[AsyncEngine, AsyncClient], Awaitable[int | None]]
 
 
 async def _watch(
-    deliver_one: DeliverOne, engine: AsyncEngine, client: AsyncClient, url: URL
+    deliver_one: DeliverOne, engine: AsyncEngine, client: AsyncClient
 ) -> None:
     while True:
         try:
-            result = await deliver_one(engine, client, url)
+            result = await deliver_one(engine, client)
         except CONNECTION_ERRORS as error:
             print(f"Database unavailable: {type(error).__name__}", file=stderr)
             await asyncio.sleep(RECONNECT_SECONDS)
@@ -36,7 +36,6 @@ async def _watch(
 
 async def run_worker(
     deliver_one: DeliverOne,
-    url: URL,
     *,
     watch: bool,
     idle_message: str,
@@ -49,7 +48,7 @@ async def run_worker(
     try:
         async with AsyncClient(trust_env=False, auth=auth) as client:
             if not watch:
-                result = await deliver_one(engine, client, url)
+                result = await deliver_one(engine, client)
                 if result is None:
                     print(idle_message)
                     return 0
@@ -58,17 +57,24 @@ async def run_worker(
             # Each loop claims its own delivery, so a slow one only blocks itself.
             async with asyncio.TaskGroup() as group:
                 for _ in range(concurrency):
-                    group.create_task(_watch(deliver_one, engine, client, url))
+                    group.create_task(_watch(deliver_one, engine, client))
             return 0
     finally:
         await engine.dispose()
 
 
-def run_command(
-    deliver_one: DeliverOne, *, description: str, idle_message: str
-) -> None:
+def parse_url(value: str) -> URL:
+    try:
+        url = URL(value)
+    except InvalidURL:
+        raise ArgumentTypeError(INVALID_WEBHOOK_URL) from None
+    if url.scheme not in {"http", "https"} or not url.host:
+        raise ArgumentTypeError(INVALID_WEBHOOK_URL)
+    return url
+
+
+def create_parser(description: str) -> ArgumentParser:
     parser = ArgumentParser(description=description)
-    parser.add_argument("webhook_url")
     parser.add_argument("--watch", action="store_true", help="Keep polling.")
     parser.add_argument(
         "--concurrency",
@@ -76,6 +82,10 @@ def run_command(
         default=1,
         help=f"Deliveries to send at once with --watch (1 to {POOL_SIZE}).",
     )
+    return parser
+
+
+def parse_args(parser: ArgumentParser) -> Namespace:
     args = parser.parse_args()
 
     # A delivery uses one connection at a time, so the pool never runs out.
@@ -84,18 +94,14 @@ def run_command(
     if args.concurrency > 1 and not args.watch:
         parser.error("--concurrency requires --watch")
 
-    try:
-        url = URL(args.webhook_url)
-    except InvalidURL:
-        parser.error(INVALID_WEBHOOK_URL)
-    if url.scheme not in {"http", "https"} or not url.host:
-        parser.error(INVALID_WEBHOOK_URL)
+    return args
 
+
+def run_command(deliver_one: DeliverOne, args: Namespace, *, idle_message: str) -> None:
     try:
         exit_code = asyncio.run(
             run_worker(
                 deliver_one,
-                url,
                 watch=args.watch,
                 idle_message=idle_message,
                 concurrency=args.concurrency,

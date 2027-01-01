@@ -48,10 +48,18 @@ def clean_database(database: Engine) -> Iterator[None]:
     assert database.url.username == "dispatchgate_test"
 
     with database.begin() as connection:
-        connection.execute(text("TRUNCATE event_sources CASCADE"))
+        connection.execute(text("TRUNCATE event_sources, webhook_destinations CASCADE"))
+        connection.execute(
+            text("""
+                INSERT INTO webhook_destinations (name, url)
+                VALUES ('webhook', 'https://example.test/webhook')
+            """)
+        )
 
     try:
         yield
     finally:
         with database.begin() as connection:
-            connection.execute(text("TRUNCATE event_sources CASCADE"))
+            connection.execute(
+                text("TRUNCATE event_sources, webhook_destinations CASCADE")
+            )

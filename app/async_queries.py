@@ -120,6 +120,8 @@ returning
 class ClaimWebhookDeliveryOutput:
     status: str | None
     event_id: Any | None
+    destination: str | None
+    url: str | None
     attempt_count: int | None
     replay_generation: int | None
     event_type: str | None
@@ -133,18 +135,21 @@ async def claim_webhook_delivery(
     result = await conn.execute(
         text("""with candidate as (
     select
-        event_id,
-        destination,
-        attempt_count >= :max_attempts as exhausted
-    from event_deliveries
-    where destination = 'webhook'
-        and status = 'pending'
-        and next_attempt_at <= current_timestamp
+        due.event_id,
+        due.destination,
+        due.attempt_count >= :max_attempts as exhausted,
+        destination.url
+    from event_deliveries as due
+    join webhook_destinations as destination
+        on destination.name = due.destination
+    where due.status = 'pending'
+        and due.next_attempt_at <= current_timestamp
     order by
-        next_attempt_at,
-        event_id
+        due.next_attempt_at,
+        due.event_id,
+        due.destination
     limit 1
-    for update skip locked
+    for update of due skip locked
 )
 update event_deliveries as delivery
 set
@@ -179,6 +184,8 @@ where delivery.event_id = candidate.event_id
 returning
     delivery.status,
     delivery.event_id,
+    delivery.destination,
+    candidate.url,
     delivery.attempt_count,
     delivery.replay_generation,
     event.event_type,
@@ -223,6 +230,38 @@ returning
 
 
 @dataclass
+class CreateWebhookDestinationOutput:
+    name: str | None
+    url: str | None
+    is_active: bool | None
+    created_at: datetime | None
+
+
+async def create_webhook_destination(
+    conn: AsyncConnection, *, name: str | None, url: str | None
+) -> DbOutput[CreateWebhookDestinationOutput]:
+    result = await conn.execute(
+        text("""insert into webhook_destinations (
+    name,
+    url
+)
+values (
+    :name,
+    :url
+)
+on conflict (name) do nothing
+returning
+    name,
+    url,
+    is_active,
+    created_at;
+"""),
+        {"name": name, "url": url},
+    )
+    return DbOutput(CreateWebhookDestinationOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class GetActiveEventSourceByApiKeyHashOutput:
     source_id: Any | None
 
@@ -260,8 +299,7 @@ async def get_delivery_metrics(
         ) as double precision
     ) as oldest_delay_seconds
 from event_deliveries
-where destination = 'webhook'
-    and status = 'pending';
+where status = 'pending';
 """),
     )
     return DbOutput(GetDeliveryMetricsOutput(*row) for row in result)  # type: ignore
@@ -301,9 +339,20 @@ async def get_event_by_id(
     delivery.last_http_status,
     delivery.failed_at
 from events as event
-left join event_deliveries as delivery
-    on delivery.event_id = event.event_id
-    and delivery.destination = 'webhook'
+-- An event has one delivery per destination. Show the one that needs attention.
+left join lateral (
+    select *
+    from event_deliveries
+    where event_id = event.event_id
+    order by
+        case status
+            when 'failed' then 1
+            when 'pending' then 2
+            else 3
+        end,
+        destination
+    limit 1
+) as delivery on true
 where event.event_id = :event_id;
 """),
         {"event_id": event_id},
@@ -350,27 +399,36 @@ async def get_event_source_stats(
     conn: AsyncConnection, *, source_id: Any | None
 ) -> DbOutput[GetEventSourceStatsOutput]:
     result = await conn.execute(
-        text("""select
+        text("""with event_status as (
+    select
+        event.event_id,
+        case
+            when bool_or(delivery.status = 'failed') then 'failed'
+            when bool_or(delivery.status = 'pending') then 'pending'
+            else min(delivery.status)
+        end as status
+    from events as event
+    left join event_deliveries as delivery using (event_id)
+    where event.source_id = :source_id
+    group by event.event_id
+)
+select
     source.source_id,
     count(event.event_id) as total_events,
     count(event.event_id) filter (
-        where delivery.status = 'delivered'
+        where event.status = 'delivered'
     ) as delivered_events,
     count(event.event_id) filter (
-        where delivery.status = 'pending'
+        where event.status = 'pending'
     ) as pending_events,
     count(event.event_id) filter (
-        where delivery.status = 'failed'
+        where event.status = 'failed'
     ) as failed_events,
     count(event.event_id) filter (
-        where delivery.event_id is null
+        where event.status is null
     ) as events_without_delivery
 from event_sources as source
-left join events as event
-    on event.source_id = source.source_id
-left join event_deliveries as delivery
-    on delivery.event_id = event.event_id
-    and delivery.destination = 'webhook'
+left join event_status as event on true
 where source.source_id = :source_id
 group by source.source_id;
 """),
@@ -480,26 +538,6 @@ order by minutes.minute;
 
 
 @dataclass
-class GetWebhookDeliveryForReplayOutput:
-    status: str | None
-
-
-async def get_webhook_delivery_for_replay(
-    conn: AsyncConnection, *, event_id: Any | None
-) -> DbOutput[GetWebhookDeliveryForReplayOutput]:
-    result = await conn.execute(
-        text("""select status
-from event_deliveries
-where event_id = :event_id
-    and destination = 'webhook'
-for update;
-"""),
-        {"event_id": event_id},
-    )
-    return DbOutput(GetWebhookDeliveryForReplayOutput(*row) for row in result)  # type: ignore
-
-
-@dataclass
 class HasIdenticalEventOutput:
     has_identical_event: bool | None
 
@@ -587,6 +625,7 @@ async def insert_delivery_attempt(
     conn: AsyncConnection,
     *,
     event_id: Any | None,
+    destination: str | None,
     replay_generation: int | None,
     attempt_count: int | None,
     started_at: datetime | None,
@@ -609,7 +648,7 @@ async def insert_delivery_attempt(
 )
 values (
     :event_id,
-    'webhook',
+    :destination,
     :replay_generation,
     :attempt_count,
     :started_at,
@@ -621,6 +660,7 @@ values (
 """),
         {
             "event_id": event_id,
+            "destination": destination,
             "replay_generation": replay_generation,
             "attempt_count": attempt_count,
             "started_at": started_at,
@@ -664,16 +704,21 @@ async def insert_event(
     )
     on conflict (event_id) do nothing
     returning event_id
+),
+new_deliveries as (
+    insert into event_deliveries (
+        event_id,
+        destination
+    )
+    select
+        new_event.event_id,
+        destination.name
+    from new_event
+    cross join webhook_destinations as destination
+    where destination.is_active
 )
-insert into event_deliveries (
-    event_id,
-    destination
-)
-select
-    event_id,
-    'webhook'
-from new_event
-returning event_id;
+select event_id
+from new_event;
 """),
         {
             "event_id": event_id,
@@ -763,7 +808,40 @@ returning source_id;
 
 
 @dataclass
+class ListEventDeliveriesOutput:
+    destination: str | None
+    status: str | None
+    attempt_count: int | None
+    next_attempt_at: datetime | None
+    last_error: str | None
+    last_http_status: int | None
+    failed_at: datetime | None
+
+
+async def list_event_deliveries(
+    conn: AsyncConnection, *, event_id: Any | None
+) -> DbOutput[ListEventDeliveriesOutput]:
+    result = await conn.execute(
+        text("""select
+    destination,
+    status,
+    attempt_count,
+    next_attempt_at,
+    last_error,
+    last_http_status,
+    failed_at
+from event_deliveries
+where event_id = :event_id
+order by destination;
+"""),
+        {"event_id": event_id},
+    )
+    return DbOutput(ListEventDeliveriesOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class ListEventDeliveryAttemptsOutput:
+    destination: str | None
     replay_generation: int | None
     attempt_count: int | None
     started_at: datetime | None
@@ -782,6 +860,7 @@ async def list_event_delivery_attempts(
 ) -> DbOutput[ListEventDeliveryAttemptsOutput]:
     result = await conn.execute(
         text("""select
+    destination,
     replay_generation,
     attempt_count,
     started_at,
@@ -791,8 +870,8 @@ async def list_event_delivery_attempts(
     error_type
 from event_delivery_attempts
 where event_id = :event_id
-    and destination = 'webhook'
 order by
+    destination,
     replay_generation,
     attempt_count
 limit :limit
@@ -1012,9 +1091,20 @@ async def list_recent_events(
     delivery.last_http_status,
     delivery.failed_at
 from events as event
-left join event_deliveries as delivery
-    on delivery.event_id = event.event_id
-    and delivery.destination = 'webhook'
+-- An event has one delivery per destination. Show the one that needs attention.
+left join lateral (
+    select *
+    from event_deliveries
+    where event_id = event.event_id
+    order by
+        case status
+            when 'failed' then 1
+            when 'pending' then 2
+            else 3
+        end,
+        destination
+    limit 1
+) as delivery on true
 where (
     cast(:delivery_status as text) = 'all'
     or delivery.status = :delivery_status
@@ -1050,6 +1140,33 @@ limit :limit;
 
 
 @dataclass
+class ListWebhookDestinationsOutput:
+    name: str | None
+    url: str | None
+    is_active: bool | None
+    created_at: datetime | None
+
+
+async def list_webhook_destinations(
+    conn: AsyncConnection, *, limit: int | None, offset: int | None
+) -> DbOutput[ListWebhookDestinationsOutput]:
+    result = await conn.execute(
+        text("""select
+    name,
+    url,
+    is_active,
+    created_at
+from webhook_destinations
+order by name
+limit :limit
+offset :offset;
+"""),
+        {"limit": limit, "offset": offset},
+    )
+    return DbOutput(ListWebhookDestinationsOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class LockActiveEventSourceOutput:
     source_id: Any | None
 
@@ -1067,6 +1184,26 @@ for update;
         {"source_id": source_id},
     )
     return DbOutput(LockActiveEventSourceOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
+class LockEventDeliveriesOutput:
+    status: str | None
+
+
+async def lock_event_deliveries(
+    conn: AsyncConnection, *, event_id: Any | None
+) -> DbOutput[LockEventDeliveriesOutput]:
+    result = await conn.execute(
+        text("""select status
+from event_deliveries
+where event_id = :event_id
+order by destination
+for update;
+"""),
+        {"event_id": event_id},
+    )
+    return DbOutput(LockEventDeliveriesOutput(*row) for row in result)  # type: ignore
 
 
 @dataclass
@@ -1105,6 +1242,7 @@ async def mark_webhook_delivered(
     conn: AsyncConnection,
     *,
     event_id: Any | None,
+    destination: str | None,
     attempt_count: int | None,
     replay_generation: int | None,
 ) -> DbOutput[MarkWebhookDeliveredOutput]:
@@ -1117,7 +1255,7 @@ set
     last_http_status = null,
     failed_at = null
 where event_id = :event_id
-    and destination = 'webhook'
+    and destination = :destination
     and status = 'pending'
     and attempt_count = :attempt_count
     and replay_generation = :replay_generation
@@ -1125,6 +1263,7 @@ returning event_id;
 """),
         {
             "event_id": event_id,
+            "destination": destination,
             "attempt_count": attempt_count,
             "replay_generation": replay_generation,
         },
@@ -1211,6 +1350,7 @@ async def record_webhook_failure(
     last_error: str | None,
     last_http_status: int | None,
     event_id: Any | None,
+    destination: str | None,
     attempt_count: int | None,
     replay_generation: int | None,
 ) -> DbOutput[RecordWebhookFailureOutput]:
@@ -1227,7 +1367,7 @@ set
     last_http_status = :last_http_status,
     failed_at = case when cast(:retry_seconds as integer) is null then current_timestamp end
 where event_id = :event_id
-    and destination = 'webhook'
+    and destination = :destination
     and status = 'pending'
     and attempt_count = :attempt_count
     and replay_generation = :replay_generation
@@ -1238,6 +1378,7 @@ returning status;
             "last_error": last_error,
             "last_http_status": last_http_status,
             "event_id": event_id,
+            "destination": destination,
             "attempt_count": attempt_count,
             "replay_generation": replay_generation,
         },
@@ -1245,15 +1386,10 @@ returning status;
     return DbOutput(RecordWebhookFailureOutput(*row) for row in result)  # type: ignore
 
 
-@dataclass
-class ReplayWebhookDeliveryOutput:
-    event_id: Any | None
-
-
-async def replay_webhook_delivery(
+async def replay_failed_deliveries(
     conn: AsyncConnection, *, event_id: Any | None
-) -> DbOutput[ReplayWebhookDeliveryOutput]:
-    result = await conn.execute(
+) -> None:
+    await conn.execute(
         text("""update event_deliveries
 set
     status = 'pending',
@@ -1264,13 +1400,10 @@ set
     failed_at = null,
     replay_generation = replay_generation + 1
 where event_id = :event_id
-    and destination = 'webhook'
-    and status = 'failed'
-returning event_id;
+    and status = 'failed';
 """),
         {"event_id": event_id},
     )
-    return DbOutput(ReplayWebhookDeliveryOutput(*row) for row in result)  # type: ignore
 
 
 @dataclass
@@ -1357,3 +1490,31 @@ returning
         {"is_active": is_active, "source_id": source_id},
     )
     return DbOutput(UpdateEventSourceStatusOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
+class UpdateWebhookDestinationOutput:
+    name: str | None
+    url: str | None
+    is_active: bool | None
+    created_at: datetime | None
+
+
+async def update_webhook_destination(
+    conn: AsyncConnection, *, url: str | None, is_active: bool | None, name: str | None
+) -> DbOutput[UpdateWebhookDestinationOutput]:
+    result = await conn.execute(
+        text("""update webhook_destinations
+set
+    url = coalesce(:url, url),
+    is_active = coalesce(:is_active, is_active)
+where name = :name
+returning
+    name,
+    url,
+    is_active,
+    created_at;
+"""),
+        {"url": url, "is_active": is_active, "name": name},
+    )
+    return DbOutput(UpdateWebhookDestinationOutput(*row) for row in result)  # type: ignore

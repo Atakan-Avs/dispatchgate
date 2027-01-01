@@ -18,6 +18,7 @@ type Event = {
 }
 
 type DeliveryAttempt = {
+  destination: string
   replay_generation: number
   attempt_count: number
   started_at: string
@@ -225,6 +226,7 @@ export default function EventDetail({
                 <table aria-label="Delivery attempts">
                   <thead>
                     <tr>
+                      <th scope="col">Destination</th>
                       <th scope="col">Delivery</th>
                       <th className="number" scope="col">Attempt</th>
                       <th scope="col">Result</th>
@@ -236,7 +238,10 @@ export default function EventDetail({
                   </thead>
                   <tbody>
                     {attempts.map((attempt) => (
-                      <tr key={`${attempt.replay_generation}-${attempt.attempt_count}`}>
+                      <tr
+                        key={`${attempt.destination}-${attempt.replay_generation}-${attempt.attempt_count}`}
+                      >
+                        <td>{attempt.destination}</td>
                         <td>
                           {attempt.replay_generation === 0
                             ? 'Original'

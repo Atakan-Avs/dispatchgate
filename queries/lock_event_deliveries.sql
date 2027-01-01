@@ -1,5 +1,5 @@
 select status
 from event_deliveries
 where event_id = :event_id
-    and destination = 'webhook'
+order by destination
 for update;

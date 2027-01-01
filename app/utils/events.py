@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import datetime
 from json import dumps
 from typing import Literal
@@ -6,12 +7,13 @@ from uuid import UUID
 from app import schemas as schema
 from app.async_queries import (
     get_event_by_id,
-    get_webhook_delivery_for_replay,
     has_identical_event,
     insert_event,
+    list_event_deliveries,
     list_event_delivery_attempts,
     list_recent_events,
-    replay_webhook_delivery,
+    lock_event_deliveries,
+    replay_failed_deliveries,
 )
 from app.database import ConnectionContext
 from app.err import (
@@ -100,7 +102,12 @@ async def get_event(
         if row is None:
             raise EventNotFoundError()
 
-        return schema.EventDetail.model_validate(row, from_attributes=True)
+        deliveries = await list_event_deliveries(connection, event_id=event_id)
+
+        return schema.EventDetail.model_validate(
+            {**asdict(row), "deliveries": list(deliveries.all())},
+            from_attributes=True,
+        )
 
 
 async def list_delivery_attempts(
@@ -133,22 +140,13 @@ async def list_delivery_attempts(
 
 async def replay_event(conn: ConnectionContext, event_id: UUID) -> None:
     async with conn as connection:
-        result = await get_webhook_delivery_for_replay(
-            connection,
-            event_id=event_id,
-        )
-        delivery = next(result.all(), None)
+        result = await lock_event_deliveries(connection, event_id=event_id)
+        statuses = [delivery.status for delivery in result.all()]
 
-        if delivery is None:
+        if not statuses:
             raise WebhookDeliveryNotFoundError()
 
-        if delivery.status != "failed":
+        if "failed" not in statuses:
             raise WebhookDeliveryNotFailedError()
 
-        result = await replay_webhook_delivery(
-            connection,
-            event_id=event_id,
-        )
-
-        if next(result.all(), None) is None:
-            raise WebhookDeliveryNotFailedError()
+        await replay_failed_deliveries(connection, event_id=event_id)

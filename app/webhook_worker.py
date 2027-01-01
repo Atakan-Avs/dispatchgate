@@ -6,7 +6,7 @@ from random import randint
 from sys import stderr
 from time import monotonic_ns
 
-from httpx2 import URL, AsyncClient, HTTPError, HTTPStatusError
+from httpx2 import AsyncClient, HTTPError, HTTPStatusError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.async_queries import (
@@ -18,12 +18,13 @@ from app.async_queries import (
 from app.err import (
     MISSING_DELIVERY_ATTEMPT_COUNT,
     MISSING_DELIVERY_REPLAY_GENERATION,
+    MISSING_DELIVERY_URL,
     WEBHOOK_ATTEMPT_FAILED,
     WEBHOOK_ATTEMPTS_EXHAUSTED,
     WEBHOOK_DELIVERY_CLAIMED_AGAIN,
 )
 from app.schemas import EventCreate
-from app.utils.delivery import run_command
+from app.utils.delivery import create_parser, parse_args, run_command
 
 MAX_ATTEMPTS = 3
 INITIAL_RETRY_SECONDS = 5
@@ -55,7 +56,7 @@ def parse_retry_after(value: str | None) -> int | None:
     return min(seconds, MAX_RETRY_AFTER_SECONDS)
 
 
-async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int | None:
+async def deliver_one(engine: AsyncEngine, client: AsyncClient) -> int | None:
     async with engine.begin() as connection:
         result = await claim_webhook_delivery(connection, max_attempts=MAX_ATTEMPTS)
         delivery = next(result.all(), None)
@@ -66,6 +67,9 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
     if delivery.status == "failed":
         print(WEBHOOK_ATTEMPTS_EXHAUSTED, file=stderr)
         return 1
+
+    if delivery.url is None:
+        raise RuntimeError(MISSING_DELIVERY_URL)
 
     attempt_count = delivery.attempt_count
     if attempt_count is None:
@@ -93,7 +97,7 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
             asyncio.timeout(10),
             client.stream(
                 "POST",
-                url,
+                delivery.url,
                 json=event.model_dump(mode="json"),
                 headers={"Idempotency-Key": str(event.event_id)},
             ) as response,
@@ -129,6 +133,7 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
             result = await record_webhook_failure(
                 connection,
                 event_id=event.event_id,
+                destination=delivery.destination,
                 attempt_count=attempt_count,
                 replay_generation=replay_generation,
                 retry_seconds=retry_seconds,
@@ -145,6 +150,7 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
                 await insert_delivery_attempt(
                     connection,
                     event_id=event.event_id,
+                    destination=delivery.destination,
                     replay_generation=replay_generation,
                     attempt_count=attempt_count,
                     started_at=started_at,
@@ -169,6 +175,7 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
         result = await mark_webhook_delivered(
             connection,
             event_id=event.event_id,
+            destination=delivery.destination,
             attempt_count=attempt_count,
             replay_generation=replay_generation,
         )
@@ -178,6 +185,7 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
             await insert_delivery_attempt(
                 connection,
                 event_id=event.event_id,
+                destination=delivery.destination,
                 replay_generation=replay_generation,
                 attempt_count=attempt_count,
                 started_at=started_at,
@@ -191,16 +199,13 @@ async def deliver_one(engine: AsyncEngine, client: AsyncClient, url: URL) -> int
         print(WEBHOOK_DELIVERY_CLAIMED_AGAIN, file=stderr)
         return 1
 
-    print(f"Delivered webhook event {event.event_id}.")
+    print(f"Delivered webhook event {event.event_id} to {delivery.destination}.")
     return 0
 
 
 def main() -> None:
-    run_command(
-        deliver_one,
-        description="Send queued DispatchGate webhook deliveries.",
-        idle_message="No webhook delivery is due.",
-    )
+    args = parse_args(create_parser("Send queued DispatchGate webhook deliveries."))
+    run_command(deliver_one, args, idle_message="No webhook delivery is due.")
 
 
 if __name__ == "__main__":

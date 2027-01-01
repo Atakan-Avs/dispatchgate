@@ -8,6 +8,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    HttpUrl,
     JsonValue,
     field_validator,
 )
@@ -72,11 +73,23 @@ class EventSummary(BaseModel):
     source_id: UUID | None
 
 
+class EventDelivery(BaseModel):
+    destination: str
+    status: Literal["pending", "delivered", "failed"]
+    attempt_count: int
+    next_attempt_at: AwareDatetime | None
+    last_error: str | None
+    last_http_status: int | None
+    failed_at: AwareDatetime | None
+
+
 class EventDetail(EventSummary):
     payload: dict[str, JsonValue]
+    deliveries: list[EventDelivery]
 
 
 class EventDeliveryAttempt(BaseModel):
+    destination: str
     replay_generation: int
     attempt_count: int
     started_at: AwareDatetime
@@ -84,6 +97,29 @@ class EventDeliveryAttempt(BaseModel):
     is_successful: bool
     http_status: int | None
     error_type: str | None
+
+
+class WebhookDestinationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(
+        min_length=1,
+        max_length=100,
+        pattern=r"^[a-z][a-z0-9_-]*$",
+    )
+    url: HttpUrl
+
+
+class WebhookDestinationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: HttpUrl | None = None
+    is_active: bool | None = Field(default=None, strict=True)
+
+
+class WebhookDestination(BaseModel):
+    name: str
+    url: str
+    is_active: bool
+    created_at: AwareDatetime
 
 
 class EventSourceCreate(BaseModel):

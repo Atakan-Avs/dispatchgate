@@ -20,6 +20,8 @@ class ErrorCode(StrEnum):
 
     WEBHOOK_DELIVERY_NOT_FOUND = "WHK1001"
     WEBHOOK_DELIVERY_NOT_FAILED = "WHK1002"
+    WEBHOOK_DESTINATION_NOT_FOUND = "WHK1003"
+    WEBHOOK_DESTINATION_ALREADY_EXISTS = "WHK1004"
 
     RATE_LIMIT_EXCEEDED = "RATE1001"
 
@@ -41,7 +43,8 @@ class AppError(Exception):
 
 NON_FINITE_PAYLOAD = "Payload numbers must be finite"
 UNSUPPORTED_PAYLOAD_TEXT = "Payload text must be valid Unicode without null characters"
-INVALID_WEBHOOK_URL = "webhook_url must be an absolute HTTP or HTTPS URL"
+INVALID_WEBHOOK_URL = "must be an absolute HTTP or HTTPS URL"
+MISSING_DELIVERY_URL = "Claimed delivery has no URL."
 MISSING_DELIVERY_ATTEMPT_COUNT = "Claimed delivery has no attempt count."
 MISSING_DELIVERY_REPLAY_GENERATION = "Claimed delivery has no replay generation."
 WEBHOOK_ATTEMPTS_EXHAUSTED = "Webhook delivery exhausted its attempts."
@@ -145,6 +148,24 @@ class WebhookDeliveryNotFailedError(AppError):
         super().__init__(
             code=ErrorCode.WEBHOOK_DELIVERY_NOT_FAILED,
             message="Only failed webhook deliveries can be replayed.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
+class WebhookDestinationNotFoundError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code=ErrorCode.WEBHOOK_DESTINATION_NOT_FOUND,
+            message="Webhook destination not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+
+class WebhookDestinationAlreadyExistsError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            code=ErrorCode.WEBHOOK_DESTINATION_ALREADY_EXISTS,
+            message="Webhook destination already exists.",
             status_code=status.HTTP_409_CONFLICT,
         )
 
