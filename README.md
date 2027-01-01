@@ -9,6 +9,35 @@ A server-side event collector and delivery gateway.
 - Detects traffic anomalies per source and sends alert notifications.
 - Dashboard for events, analyses, and alerts.
 
+![Traffic chart with a spike and an outage marked as anomalies](docs/images/analyses.png)
+
+![Event details with three failed delivery attempts and a successful replay](docs/images/event-details.png)
+
+The screenshots show synthetic traffic, analyzed by the trained model.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    client[Event sources] -->|POST /v1/collect| api[FastAPI]
+    dashboard[React dashboard] -->|/v1| api
+    api --> db[(PostgreSQL)]
+    db <--> webhook[Webhook worker]
+    db <--> ml[ML worker]
+    db <--> notification[Notification worker]
+    webhook -->|events| receiver[Webhook receiver]
+    notification -->|alerts| receiver
+```
+
+- An event and its pending delivery are saved in one transaction, so an accepted
+  event always has a delivery to send.
+- PostgreSQL is also the queue. Workers claim rows with `FOR UPDATE SKIP LOCKED`,
+  so several can run at once, and a claim expires if its worker stops.
+- Failed deliveries are retried up to three attempts in total, with exponential
+  backoff, jitter, and support for `Retry-After`.
+- The ML worker scores each minute of a source's traffic. Consecutive anomalies
+  extend one alert, which is resolved when traffic returns to normal.
+
 ## Run with Docker
 
 Only Docker is needed.
@@ -106,9 +135,30 @@ Train a model on synthetic traffic:
 
 Model files are pickles, so load only files you created yourself.
 
+On the synthetic test split, the model reaches 89.6% precision and 81.9% recall.
+It has not been evaluated on real traffic.
+
 A source is analyzed once it is four hours old. Rate-limited requests count as
 traffic. Minutes are skipped while the source averages fewer than 3 events per
 minute over the previous four hours.
+
+## Benchmark
+
+`POST /v1/collect` with one API process, median of three runs of 3,000 requests:
+
+| Concurrency | Throughput | p50 | p95 | p99 |
+| --- | --- | --- | --- | --- |
+| 10 | 625 req/s | 14 ms | 30 ms | 37 ms |
+| 50 | 669 req/s | 32 ms | 260 ms | 488 ms |
+
+Every request succeeded. The client, API, and PostgreSQL 18 shared one laptop
+(Core i5-12450H, WSL 2), and PostgreSQL wrote to disk with `fsync` on.
+
+To repeat it, use an empty database, because the events are stored. Export
+`DISPATCHGATE_COLLECTION_API_KEY`, then run:
+
+1. `DISPATCHGATE_RATE_LIMIT_REQUESTS=1000000 poetry run uvicorn app.main:app --port 8001`
+2. `poetry run python -m benchmarks.collection --requests 3000 --concurrency 10`
 
 ## Checks
 
