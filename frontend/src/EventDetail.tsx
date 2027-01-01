@@ -6,15 +6,22 @@ const statusLabels = {
   failed: 'Failed',
 }
 
+type Delivery = {
+  destination: string
+  status: keyof typeof statusLabels
+  attempt_count: number
+  next_attempt_at: string | null
+}
+
 type Event = {
   event_id: string
   event_type: string
   occurred_at: string
   received_at: string
   delivery_status: keyof typeof statusLabels | null
-  next_attempt_at: string | null
   source_id: string | null
   payload: Record<string, unknown>
+  deliveries: Delivery[]
 }
 
 type DeliveryAttempt = {
@@ -131,7 +138,7 @@ export default function EventDetail({
       })
 
       if (response.status === 409) {
-        setReplayError('This delivery is no longer failed. Refresh to see its status.')
+        setReplayError('No delivery is failed anymore. Refresh to see the current status.')
         return
       }
 
@@ -140,7 +147,7 @@ export default function EventDetail({
       }
       refresh()
     } catch {
-      setReplayError('Failed to replay the delivery.')
+      setReplayError('Failed to replay the deliveries.')
     } finally {
       setIsReplaying(false)
     }
@@ -167,7 +174,7 @@ export default function EventDetail({
             onClick={() => void replay()}
             disabled={isReplaying}
           >
-            {isReplaying ? 'Replaying…' : 'Replay delivery'}
+            {isReplaying ? 'Replaying…' : 'Replay failed deliveries'}
           </button>
         )}
       </div>
@@ -196,10 +203,6 @@ export default function EventDetail({
                 </dd>
               </div>
               <div>
-                <dt>Next attempt</dt>
-                <dd>{formatTime(event.next_attempt_at)}</dd>
-              </div>
-              <div>
                 <dt>Occurred at</dt>
                 <dd>{formatTime(event.occurred_at)}</dd>
               </div>
@@ -212,6 +215,43 @@ export default function EventDetail({
                 <dd>{event.source_id ? <code>{event.source_id}</code> : '—'}</dd>
               </div>
             </dl>
+          </section>
+
+          <section className="analysis-panel" aria-labelledby="event-deliveries">
+            <header className="analysis-panel-header">
+              <h2 id="event-deliveries">Deliveries</h2>
+            </header>
+
+            {event.deliveries.length === 0 ? (
+              <p className="analysis-message">This event has no deliveries.</p>
+            ) : (
+              <div className="analysis-table">
+                <table aria-label="Deliveries">
+                  <thead>
+                    <tr>
+                      <th scope="col">Destination</th>
+                      <th scope="col">Status</th>
+                      <th className="number" scope="col">Attempts</th>
+                      <th scope="col">Next attempt</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {event.deliveries.map((delivery) => (
+                      <tr key={delivery.destination}>
+                        <td>{delivery.destination}</td>
+                        <td>
+                          <span className="status" data-status={delivery.status}>
+                            {statusLabels[delivery.status]}
+                          </span>
+                        </td>
+                        <td className="number">{delivery.attempt_count}</td>
+                        <td>{formatTime(delivery.next_attempt_at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
 
           <section className="analysis-panel" aria-labelledby="event-attempts">
