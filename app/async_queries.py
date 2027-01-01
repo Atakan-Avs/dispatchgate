@@ -242,6 +242,32 @@ where api_key_hash = :api_key_hash
 
 
 @dataclass
+class GetDeliveryMetricsOutput:
+    pending_count: int | None
+    oldest_delay_seconds: float | None
+
+
+async def get_delivery_metrics(
+    conn: AsyncConnection,
+) -> DbOutput[GetDeliveryMetricsOutput]:
+    result = await conn.execute(
+        text("""select
+    count(*) as pending_count,
+    cast(
+        greatest(
+            extract(epoch from current_timestamp - min(next_attempt_at)),
+            0
+        ) as double precision
+    ) as oldest_delay_seconds
+from event_deliveries
+where destination = 'webhook'
+    and status = 'pending';
+"""),
+    )
+    return DbOutput(GetDeliveryMetricsOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class GetEventByIdOutput:
     event_id: Any | None
     source_id: Any | None

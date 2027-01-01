@@ -1,0 +1,14 @@
+groups:
+  - name: dispatchgate
+    rules:
+      - alert: WebhookDeliveriesDelayed
+        expr: dispatchgate_oldest_delivery_delay_seconds > 300
+        for: 1m
+        annotations:
+          summary: The oldest webhook delivery is {{ $value | humanizeDuration }} late
+
+      - alert: MetricsUnavailable
+        expr: up{job="dispatchgate"} == 0
+        for: 1m
+        annotations:
+          summary: Prometheus cannot read the DispatchGate metrics

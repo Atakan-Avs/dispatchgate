@@ -88,5 +88,23 @@ services:
     <<: *webhook-worker
     command: ["python", "-m", "app.notification_worker", "${DISPATCHGATE_WEBHOOK_URL:-}", "--watch"]
 
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [monitoring]
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    secrets: [management_api_key]
+    depends_on:
+      api:
+        condition: service_healthy
+
+secrets:
+  management_api_key:
+    environment: DISPATCHGATE_MANAGEMENT_API_KEY
+
 volumes:
   postgres_data:
+  prometheus_data:

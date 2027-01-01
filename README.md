@@ -129,6 +129,27 @@ Set `DISPATCHGATE_WEBHOOK_SIGNING_SECRET` to sign outgoing requests.
 `X-DispatchGate-Signature` is then `sha256=` followed by the hex HMAC-SHA256 of
 `<X-DispatchGate-Timestamp>.<raw request body>`.
 
+## Monitoring
+
+`GET /metrics` returns two gauges for Prometheus:
+
+- `dispatchgate_pending_deliveries`: webhook deliveries that are not finished.
+- `dispatchgate_oldest_delivery_delay_seconds`: how late the most overdue one is.
+
+Alert on the delay, not on the count. A long queue can be a short burst, but a
+growing delay means that the webhook worker has stopped or cannot keep up.
+
+To start Prometheus with the rest of the stack:
+
+`docker compose --profile webhooks --profile monitoring up --build`
+
+Open http://127.0.0.1:9090/alerts. An alert fires when a delivery is more than
+five minutes late, or when the metrics cannot be read, for at least one minute.
+Alerts are only shown there; no notifications are sent.
+
+Prometheus reads the metrics with the management key from `.env`. The settings
+are in [monitoring/](monitoring/).
+
 ## Anomaly detection
 
 Train a model on synthetic traffic:
