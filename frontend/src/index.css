@@ -328,6 +328,56 @@ tbody tr:hover {
   font-variant-numeric: tabular-nums;
 }
 
+.event-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #0969da;
+}
+
+.event-link:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+
+.event-id {
+  overflow-wrap: anywhere;
+}
+
+.event-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+.event-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 20px;
+}
+
+.event-facts dt {
+  color: #57606a;
+  font-size: 13px;
+}
+
+.event-facts dd {
+  margin: 4px 0 0;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.event-payload {
+  max-height: 480px;
+  margin: 0;
+  padding: 20px;
+  overflow: auto;
+  font-size: 13px;
+}
+
 .toolbar select {
   min-width: 0;
   max-width: 240px;

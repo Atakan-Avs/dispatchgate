@@ -9,6 +9,7 @@ from app.async_queries import (
     get_webhook_delivery_for_replay,
     has_identical_event,
     insert_event,
+    list_event_delivery_attempts,
     list_recent_events,
     replay_webhook_delivery,
 )
@@ -100,6 +101,34 @@ async def get_event(
             raise EventNotFoundError()
 
         return schema.EventDetail.model_validate(row, from_attributes=True)
+
+
+async def list_delivery_attempts(
+    conn: ConnectionContext,
+    event_id: UUID,
+    limit: int,
+    offset: int,
+) -> list[schema.EventDeliveryAttempt]:
+    async with conn as connection:
+        event = await get_event_by_id(
+            connection,
+            event_id=event_id,
+        )
+
+        if next(event.all(), None) is None:
+            raise EventNotFoundError()
+
+        result = await list_event_delivery_attempts(
+            connection,
+            event_id=event_id,
+            limit=limit,
+            offset=offset,
+        )
+
+        return [
+            schema.EventDeliveryAttempt.model_validate(row, from_attributes=True)
+            for row in result.all()
+        ]
 
 
 async def replay_event(conn: ConnectionContext, event_id: UUID) -> None:
