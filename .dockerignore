@@ -1,0 +1,13 @@
+# Allow only what the image needs, so secrets and local data stay out.
+*
+!app
+!migrations
+!ml
+!alembic.ini
+!poetry.lock
+!poetry.toml
+!pyproject.toml
+
+ml/data
+ml/models
+**/__pycache__
