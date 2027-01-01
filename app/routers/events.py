@@ -64,6 +64,22 @@ async def get_event(
     return await util.get_event(conn=conn, event_id=event_id)
 
 
+@router.get("/events/{event_id}/attempts")
+async def list_delivery_attempts(
+    _key: Annotated[None, Depends(require_management_key)],
+    event_id: UUID,
+    conn: Annotated[ConnectionContext, Depends(get_async_connection)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
+) -> list[schema.EventDeliveryAttempt]:
+    return await util.list_delivery_attempts(
+        conn=conn,
+        event_id=event_id,
+        limit=limit,
+        offset=offset,
+    )
+
+
 @router.post(
     "/events/{event_id}/replay",
     status_code=204,

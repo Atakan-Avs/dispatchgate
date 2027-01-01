@@ -737,6 +737,47 @@ returning source_id;
 
 
 @dataclass
+class ListEventDeliveryAttemptsOutput:
+    replay_generation: int | None
+    attempt_count: int | None
+    started_at: datetime | None
+    duration_ms: int | None
+    is_successful: bool | None
+    http_status: int | None
+    error_type: str | None
+
+
+async def list_event_delivery_attempts(
+    conn: AsyncConnection,
+    *,
+    event_id: Any | None,
+    limit: int | None,
+    offset: int | None,
+) -> DbOutput[ListEventDeliveryAttemptsOutput]:
+    result = await conn.execute(
+        text("""select
+    replay_generation,
+    attempt_count,
+    started_at,
+    duration_ms,
+    is_successful,
+    http_status,
+    error_type
+from event_delivery_attempts
+where event_id = :event_id
+    and destination = 'webhook'
+order by
+    replay_generation,
+    attempt_count
+limit :limit
+offset :offset;
+"""),
+        {"event_id": event_id, "limit": limit, "offset": offset},
+    )
+    return DbOutput(ListEventDeliveryAttemptsOutput(*row) for row in result)  # type: ignore
+
+
+@dataclass
 class ListEventSourceAlertsOutput:
     alert_id: Any | None
     source_id: Any | None

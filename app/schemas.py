@@ -76,6 +76,16 @@ class EventDetail(EventSummary):
     payload: dict[str, JsonValue]
 
 
+class EventDeliveryAttempt(BaseModel):
+    replay_generation: int
+    attempt_count: int
+    started_at: AwareDatetime
+    duration_ms: int
+    is_successful: bool
+    http_status: int | None
+    error_type: str | None
+
+
 class EventSourceCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(

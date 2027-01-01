@@ -70,6 +70,9 @@ Each worker runs once by default and keeps running with `--watch`:
 Deliveries can arrive more than once. Use the `Idempotency-Key` header to
 recognize repeats.
 
+`GET /v1/events/{event_id}/attempts` lists every recorded delivery attempt,
+oldest first. `replay_generation` increases each time the event is replayed.
+
 ### Webhook signatures
 
 Set `DISPATCHGATE_WEBHOOK_SIGNING_SECRET` to sign outgoing requests.
