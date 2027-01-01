@@ -102,3 +102,38 @@ jobs:
       - name: Stop test database
         if: always()
         run: docker compose -f compose.test.yaml down
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Create environment file
+        run: |
+          sed -e "s/^\(DISPATCHGATE_COLLECTION_API_KEY=\)$/\1$(openssl rand -hex 32)/" \
+            -e "s/^\(DISPATCHGATE_MANAGEMENT_API_KEY=\)$/\1$(openssl rand -hex 32)/" \
+            .env.example > .env
+
+      - name: Build images
+        run: docker compose build
+
+      - name: Start services
+        run: docker compose up -d --wait --wait-timeout 120
+
+      - name: Request events through the dashboard
+        run: |
+          key=$(sed -n 's/^DISPATCHGATE_MANAGEMENT_API_KEY=//p' .env)
+          curl --fail --silent --show-error http://127.0.0.1:8080/ > /dev/null
+          curl --fail --silent --show-error -H "X-API-Key: $key" \
+            http://127.0.0.1:8080/v1/events
+
+      - name: Show logs
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop services
+        if: always()
+        run: docker compose down --volumes

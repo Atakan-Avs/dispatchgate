@@ -9,7 +9,24 @@ A server-side event collector and delivery gateway.
 - Detects traffic anomalies per source and sends alert notifications.
 - Dashboard for events, analyses, and alerts.
 
-## Requirements
+## Run with Docker
+
+Only Docker is needed.
+
+1. Copy `.env.example` to `.env`.
+2. Set the two API keys in `.env`, each to a separate `openssl rand -hex 32`.
+3. Run `docker compose up --build`.
+
+The dashboard is at `http://127.0.0.1:8080` and asks for the management key.
+The API is at `http://127.0.0.1:8000`. The first build also trains the anomaly
+model, so it takes longer than later ones.
+
+Webhooks are not sent by default. To deliver them, set
+`DISPATCHGATE_WEBHOOK_URL` in `.env` and add the `webhooks` profile:
+
+`docker compose --profile webhooks up --build`
+
+## Development requirements
 
 - Python 3.14
 - Poetry 2.4
