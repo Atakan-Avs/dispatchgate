@@ -22,6 +22,7 @@ flowchart LR
     client[Event sources] -->|POST /v1/collect| api[FastAPI]
     dashboard[React dashboard] -->|/v1| api
     api --> db[(PostgreSQL)]
+    api -->|rate limits| redis[(Redis)]
     db <--> webhook[Webhook worker]
     db <--> ml[ML worker]
     db <--> notification[Notification worker]
@@ -33,6 +34,8 @@ flowchart LR
   event always has a delivery to send.
 - PostgreSQL is also the queue. Workers claim rows with `FOR UPDATE SKIP LOCKED`,
   so several can run at once, and a claim expires if its worker stops.
+- Redis counts requests per source, so several API processes share one limit. If
+  Redis is down, events are still accepted and the limit is skipped.
 - Failed deliveries are retried up to three attempts in total, with exponential
   backoff, jitter, and support for `Retry-After`.
 - The ML worker scores each minute of a source's traffic. Consecutive anomalies
@@ -59,7 +62,7 @@ Webhooks are not sent by default. To deliver them, set
 
 - Python 3.14
 - Poetry 2.4
-- Docker, for PostgreSQL
+- Docker, for PostgreSQL and Redis
 - Node.js 24, for the dashboard
 
 ## Setup
@@ -75,9 +78,9 @@ Webhooks are not sent by default. To deliver them, set
 
    `poetry run python -c "import secrets; print(secrets.token_urlsafe(32))"`
 
-5. Start PostgreSQL:
+5. Start PostgreSQL and Redis:
 
-   `docker compose -p dispatchgate -f compose.yaml --env-file .env up -d --wait --wait-timeout 120 postgres`
+   `docker compose -p dispatchgate -f compose.yaml --env-file .env up -d --wait --wait-timeout 120 postgres redis`
 
 6. Apply migrations with `poetry run alembic upgrade head`.
 
@@ -169,22 +172,26 @@ minute over the previous four hours.
 
 ## Benchmark
 
-`POST /v1/collect` with one API process, median of three runs of 3,000 requests:
+`POST /v1/collect` with one API process, median of six runs of 3,000 requests:
 
 | Concurrency | Throughput | p50 | p95 | p99 |
 | --- | --- | --- | --- | --- |
-| 10 | 837 req/s | 12 ms | 14 ms | 17 ms |
-| 50 | 829 req/s | 39 ms | 143 ms | 236 ms |
+| 10 | 649 req/s | 15 ms | 19 ms | 28 ms |
+| 50 | 665 req/s | 52 ms | 187 ms | 328 ms |
 
-Every request succeeded. The client, API, and PostgreSQL 18 shared one laptop
-(Core i5-12450H, WSL 2), and PostgreSQL wrote to disk with `fsync` on.
+Every request succeeded. The client, API, PostgreSQL 18, and Redis 8 shared one
+laptop (Core i5-12450H, WSL 2), and PostgreSQL wrote to disk with `fsync` on.
 
 Throughput is limited by the CPU of the API process. Keeping database connections
-open and using `uvloop` and `httptools` raised it from 625 and 669 req/s. Rate
-limits are counted in memory, so running several API processes would multiply them.
+open and using `uvloop` and `httptools` made it about 30% higher.
 
-To repeat it, use an empty database, because the events are stored. Export
-`DISPATCHGATE_COLLECTION_API_KEY`, then run:
+Counting requests in Redis costs about 17% compared to counting them in the memory
+of the API process, but the limit is now shared. With three API processes and a
+limit of 100, the old version accepted 300 requests and this one accepts 100. A
+counter in PostgreSQL was also tried, and it was slower than Redis.
+
+To repeat it, start Redis and use an empty database, because the events are stored.
+Export `DISPATCHGATE_COLLECTION_API_KEY`, then run:
 
 1. `DISPATCHGATE_RATE_LIMIT_REQUESTS=1000000 poetry run uvicorn app.main:app --port 8001`
 2. `poetry run python -m benchmarks.collection --requests 3000 --concurrency 10`
