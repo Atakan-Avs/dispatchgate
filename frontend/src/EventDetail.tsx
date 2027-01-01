@@ -160,7 +160,12 @@ export default function EventDetail({
           Refresh
         </button>
         {event?.delivery_status === 'failed' && (
-          <button type="button" onClick={() => void replay()} disabled={isReplaying}>
+          <button
+            className="primary"
+            type="button"
+            onClick={() => void replay()}
+            disabled={isReplaying}
+          >
             {isReplaying ? 'Replaying…' : 'Replay delivery'}
           </button>
         )}
@@ -181,10 +186,12 @@ export default function EventDetail({
             <dl className="event-facts">
               <div>
                 <dt>Webhook status</dt>
-                <dd data-status={event.delivery_status}>
-                  {event.delivery_status === null
-                    ? 'No delivery record'
-                    : statusLabels[event.delivery_status]}
+                <dd>
+                  <span className="status" data-status={event.delivery_status}>
+                    {event.delivery_status === null
+                      ? 'No delivery record'
+                      : statusLabels[event.delivery_status]}
+                  </span>
                 </dd>
               </div>
               <div>
@@ -201,7 +208,7 @@ export default function EventDetail({
               </div>
               <div>
                 <dt>Source ID</dt>
-                <dd>{event.source_id ?? '—'}</dd>
+                <dd>{event.source_id ? <code>{event.source_id}</code> : '—'}</dd>
               </div>
             </dl>
           </section>
@@ -219,12 +226,12 @@ export default function EventDetail({
                   <thead>
                     <tr>
                       <th scope="col">Delivery</th>
-                      <th scope="col">Attempt</th>
+                      <th className="number" scope="col">Attempt</th>
                       <th scope="col">Result</th>
-                      <th scope="col">HTTP status</th>
+                      <th className="number" scope="col">HTTP status</th>
                       <th scope="col">Error</th>
                       <th scope="col">Started at</th>
-                      <th scope="col">Duration</th>
+                      <th className="number" scope="col">Duration</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -235,14 +242,19 @@ export default function EventDetail({
                             ? 'Original'
                             : `Replay ${attempt.replay_generation}`}
                         </td>
-                        <td>{attempt.attempt_count}</td>
-                        <td data-status={attempt.is_successful ? 'delivered' : 'failed'}>
-                          {attempt.is_successful ? 'Delivered' : 'Failed'}
+                        <td className="number">{attempt.attempt_count}</td>
+                        <td>
+                          <span
+                            className="status"
+                            data-status={attempt.is_successful ? 'delivered' : 'failed'}
+                          >
+                            {attempt.is_successful ? 'Delivered' : 'Failed'}
+                          </span>
                         </td>
-                        <td>{attempt.http_status ?? '—'}</td>
+                        <td className="number">{attempt.http_status ?? '—'}</td>
                         <td>{attempt.error_type ?? '—'}</td>
                         <td>{formatTime(attempt.started_at)}</td>
-                        <td>{attempt.duration_ms} ms</td>
+                        <td className="number">{attempt.duration_ms} ms</td>
                       </tr>
                     ))}
                   </tbody>
