@@ -27,6 +27,10 @@ def create_database_engine() -> AsyncEngine:
         settings.database_url,
         connect_args={"connect_timeout": 5},
         hide_parameters=True,
+        # Overflow connections are closed when returned, so under load the API
+        # would keep reconnecting. Keep every connection in the pool instead.
+        pool_size=20,
+        max_overflow=0,
     )
 
 

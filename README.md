@@ -148,11 +148,15 @@ minute over the previous four hours.
 
 | Concurrency | Throughput | p50 | p95 | p99 |
 | --- | --- | --- | --- | --- |
-| 10 | 625 req/s | 14 ms | 30 ms | 37 ms |
-| 50 | 669 req/s | 32 ms | 260 ms | 488 ms |
+| 10 | 837 req/s | 12 ms | 14 ms | 17 ms |
+| 50 | 829 req/s | 39 ms | 143 ms | 236 ms |
 
 Every request succeeded. The client, API, and PostgreSQL 18 shared one laptop
 (Core i5-12450H, WSL 2), and PostgreSQL wrote to disk with `fsync` on.
+
+Throughput is limited by the CPU of the API process. Keeping database connections
+open and using `uvloop` and `httptools` raised it from 625 and 669 req/s. Rate
+limits are counted in memory, so running several API processes would multiply them.
 
 To repeat it, use an empty database, because the events are stored. Export
 `DISPATCHGATE_COLLECTION_API_KEY`, then run:
